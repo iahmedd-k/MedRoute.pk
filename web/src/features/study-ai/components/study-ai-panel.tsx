@@ -3,9 +3,19 @@
 import { useState, type FormEvent } from "react";
 import type { StudyAiAction } from "../model";
 
+export interface StudyAiSelection {
+  title: string;
+  excerpt: string;
+  action?: StudyAiAction;
+  question?: string;
+  nonce: number;
+}
+
 interface StudyAiPanelProps {
+  planId?: string | null;
   initialTitle?: string;
   initialExcerpt?: string;
+  selection?: StudyAiSelection | null;
 }
 
 const ACTION_LABELS: Record<StudyAiAction, string> = {
@@ -13,20 +23,55 @@ const ACTION_LABELS: Record<StudyAiAction, string> = {
   summarize: "Summarize",
   quiz_me: "Quiz me (3 Qs)",
   convert_to_plan: "Convert to plan",
+  search_selected_file: "Search selected file",
 };
 
 export function StudyAiPanel({
+  planId = null,
   initialTitle = "",
   initialExcerpt = "",
+  selection = null,
 }: StudyAiPanelProps) {
-  const [action, setAction] = useState<StudyAiAction>("summarize");
-  const [selectedTitle, setSelectedTitle] = useState(initialTitle);
-  const [selectedExcerpt, setSelectedExcerpt] = useState(initialExcerpt);
-  const [userQuestion, setUserQuestion] = useState("");
+  const [action, setAction] = useState<StudyAiAction>(selection?.action ?? "summarize");
+  const [selectedTitle, setSelectedTitle] = useState(selection?.title ?? initialTitle);
+  const [selectedExcerpt, setSelectedExcerpt] = useState(
+    (selection?.excerpt ?? initialExcerpt).slice(0, 4000),
+  );
+  const [userQuestion, setUserQuestion] = useState(selection?.question ?? "");
   const [answer, setAnswer] = useState<string | null>(null);
   const [disclaimer, setDisclaimer] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [savingSession, setSavingSession] = useState(false);
+  const [sessionSavedMessage, setSessionSavedMessage] = useState<string | null>(null);
+
+  async function handleSaveSession() {
+    if (!planId || !selectedTitle.trim()) return;
+    setSavingSession(true);
+    setSessionSavedMessage(null);
+    setError(null);
+    try {
+      const response = await fetch("/api/planner/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          planId,
+          title: selectedTitle.trim().slice(0, 120),
+          plannedDurationMinutes: 45,
+        }),
+      });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setError(payload.error ?? "Could not save study session.");
+        return;
+      }
+      setSessionSavedMessage("Added to your study planner backlog.");
+    } catch {
+      setError("Network error while saving study session.");
+    } finally {
+      setSavingSession(false);
+    }
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -70,7 +115,9 @@ export function StudyAiPanel({
           Selected-Context Study AI (Online-Only)
         </h2>
         <p className="mt-1 text-xs text-slate-600">
-          Only the excerpt you paste or select below (max 4,000 chars) is sent to Study AI.
+          Study support only — not clinical advice or an official eligibility ruling. Only the
+          excerpt you paste or select below (max 4,000 chars) is sent; private files are never
+          auto-indexed.
         </p>
       </div>
 
@@ -127,7 +174,9 @@ export function StudyAiPanel({
 
         <div>
           <label htmlFor="ai-question" className="block text-xs font-medium text-slate-700">
-            Optional follow-up question
+            {action === "search_selected_file"
+              ? "Search query / question"
+              : "Optional follow-up question"}
           </label>
           <input
             id="ai-question"
@@ -135,7 +184,11 @@ export function StudyAiPanel({
             maxLength={400}
             value={userQuestion}
             onChange={(e) => setUserQuestion(e.target.value)}
-            placeholder="e.g. What is the key clinical correlation?"
+            placeholder={
+              action === "search_selected_file"
+                ? "e.g. What does this excerpt say about NKCC2?"
+                : "e.g. What is the key clinical correlation?"
+            }
             className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
           />
         </div>
@@ -157,6 +210,23 @@ export function StudyAiPanel({
             <p className="mt-3 border-t border-slate-100 pt-2 text-xs text-slate-500">
               {disclaimer}
             </p>
+          )}
+          {planId && (
+            <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
+              <button
+                type="button"
+                disabled={savingSession}
+                onClick={handleSaveSession}
+                className="rounded-lg border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-medium text-teal-900 hover:bg-teal-100 disabled:opacity-50"
+              >
+                {savingSession ? "Saving..." : "Save as study session (45m)"}
+              </button>
+              {sessionSavedMessage && (
+                <span className="text-xs font-medium text-teal-800">
+                  {sessionSavedMessage}
+                </span>
+              )}
+            </div>
           )}
         </div>
       )}

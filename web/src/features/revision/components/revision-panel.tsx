@@ -111,13 +111,13 @@ export function RevisionPanel({
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-teal-200 bg-teal-50/60 p-5">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-teal-900">
-            Estimated Readiness
+            Personal Planning Signal (Not an Exam Guarantee)
           </p>
           <p className="mt-1 text-3xl font-semibold text-slate-950">
             {assessment.readinessScore} / 100
           </p>
           <p className="mt-1 text-xs text-slate-600">
-            Based on completed study ratio, pending weak-topic backlog, and completed revisions.
+            Reflects your logged plan completion, weak-topic backlog, and completed revisions only — not an exam-pass probability.
           </p>
         </div>
         <div className="text-right text-xs text-slate-600">
@@ -138,7 +138,15 @@ export function RevisionPanel({
                 key={s.sourceSessionId}
                 className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-sm"
               >
-                <span className="font-medium text-slate-900">{s.title}</span>
+                <div>
+                  <span className="font-medium text-slate-900">{s.title}</span>
+                  <p className="text-xs text-slate-500">
+                    Why this is suggested:{" "}
+                    {s.reason === "missed_work"
+                      ? "Missed study session"
+                      : "Partially completed study session"}
+                  </p>
+                </div>
                 <button
                   type="button"
                   disabled={busy}
@@ -214,7 +222,16 @@ export function RevisionPanel({
                   <div>
                     <p className="font-medium text-slate-900">{it.title}</p>
                     <p className="text-xs text-slate-500">
-                      {it.confidenceRating ? `Confidence ${it.confidenceRating}/5` : it.reason}
+                      Why this is suggested:{" "}
+                      {it.confidenceRating
+                        ? `Self-rated confidence ${it.confidenceRating}/5`
+                        : it.reason === "missed_work"
+                          ? "Missed study session"
+                          : it.reason === "partial_work"
+                            ? "Partially completed study session"
+                            : it.reason === "low_confidence"
+                              ? "Low confidence rating"
+                              : "Manually flagged for revision"}
                     </p>
                   </div>
                   <div className="flex gap-1.5">

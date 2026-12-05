@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { AvailabilityBlock, StudySession } from "./model";
-import { findSessionsNeedingRecovery, suggestRecoverySlots } from "./recovery";
+import {
+  buildWeeklyReviewSummary,
+  findSessionsNeedingRecovery,
+  splitRecoveryWork,
+  suggestRecoverySlots,
+  summarizeRecoveryChoices,
+} from "./recovery";
 
 const PLAN_ID = "11111111-1111-4111-8111-111111111111";
 const BASE_MS = Date.UTC(2026, 11, 5, 8, 0, 0);
@@ -118,5 +124,55 @@ describe("missed-work recovery", () => {
     expect(slots[0]?.blockTitle).toBe("Next Morning Study");
     expect(slots[0]?.startsAtMs).toBe(BASE_MS + 21 * HOUR);
     expect(slots[0]?.availableMinutes).toBe(120);
+  });
+
+  it("splits work only when safe slots cover every remaining minute", () => {
+    expect(splitRecoveryWork(90, [
+      { startsAtMs: BASE_MS, endsAtMs: BASE_MS + HOUR, availableMinutes: 60, blockTitle: "Morning" },
+      { startsAtMs: BASE_MS + HOUR, endsAtMs: BASE_MS + 2 * HOUR, availableMinutes: 30, blockTitle: "Evening" },
+    ])).toEqual([
+      { startsAtMs: BASE_MS, plannedDurationMinutes: 60, blockTitle: "Morning" },
+      { startsAtMs: BASE_MS + HOUR, plannedDurationMinutes: 30, blockTitle: "Evening" },
+    ]);
+    expect(splitRecoveryWork(91, [{ startsAtMs: BASE_MS, endsAtMs: BASE_MS + HOUR, availableMinutes: 90, blockTitle: "Morning" }])).toEqual([]);
+  });
+
+  it("summarizes weekly review metrics and recovery choice counts", () => {
+    const done = makeSession({
+      id: "33333333-3333-4333-8333-333333333311",
+      title: "Completed",
+      status: "completed",
+      scheduledAtMs: BASE_MS,
+      plannedDurationMinutes: 60,
+      completedDurationMinutes: 60,
+    });
+    const missed = makeSession({
+      id: "33333333-3333-4333-8333-333333333312",
+      title: "Missed",
+      status: "missed",
+      scheduledAtMs: BASE_MS + 2 * HOUR,
+      plannedDurationMinutes: 60,
+      completedDurationMinutes: 0,
+    });
+    const nextWeek = makeSession({
+      id: "33333333-3333-4333-8333-333333333313",
+      title: "Next Week",
+      status: "planned",
+      scheduledAtMs: BASE_MS + 7 * 24 * HOUR,
+      plannedDurationMinutes: 90,
+    });
+
+    const review = buildWeeklyReviewSummary([done, missed, nextWeek], BASE_MS);
+    expect(review.plannedMinutes).toBe(120);
+    expect(review.completedMinutes).toBe(60);
+    expect(review.missedOrPartialMinutes).toBe(60);
+    expect(review.upcomingWeekMinutes).toBe(90);
+    expect(review.completionRatePercent).toBe(50);
+
+    expect(summarizeRecoveryChoices(["accepted", "edited", "dismissed", "accepted"])).toEqual({
+      accepted: 2,
+      edited: 1,
+      dismissed: 1,
+    });
   });
 });

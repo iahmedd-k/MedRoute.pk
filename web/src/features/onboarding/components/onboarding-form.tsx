@@ -85,12 +85,12 @@ export function OnboardingForm() {
   return (
     <form className="space-y-6" onSubmit={handleSubmit} noValidate>
       <div>
-        <label className="mb-2 block text-sm font-medium text-slate-700" htmlFor="study-stage">
+        <label className="mb-2 block text-sm font-medium text-ink" htmlFor="study-stage">
           What best describes your current study stage?
         </label>
         <select
           autoComplete="off"
-          className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-950 outline-none transition focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20"
+          className="w-full rounded-xl border border-line bg-paper px-4 py-3 text-ink outline-none transition focus:border-pine"
           id="study-stage"
           onChange={(event) => {
             const value = studyStageSchema.safeParse(event.target.value);
@@ -106,23 +106,23 @@ export function OnboardingForm() {
             </option>
           ))}
         </select>
-        <p className="mt-2 text-xs text-slate-500">You can choose “Not sure yet” and change direction later.</p>
+        <p className="mt-2 text-xs text-ink/50">You can choose “Not sure yet” and change direction later.</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="text-sm font-medium text-slate-700">Target exam (optional)<input value={targetExamCode} onChange={(e) => setTargetExamCode(e.target.value)} placeholder="e.g. FCPS-I, USMLE" className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-950" /></label>
-        <label className="text-sm font-medium text-slate-700">MBBS year (optional)<select value={mbbsYear} onChange={(e) => setMbbsYear(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-950"><option value="">Not applicable / not sure</option>{[1,2,3,4,5].map((year) => <option key={year} value={year}>{`Year ${year}`}</option>)}</select></label>
-        <label className="text-sm font-medium text-slate-700">Duty pattern<select value={dutyPattern} onChange={(e) => setDutyPattern(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-950"><option value="none">No regular duty</option><option value="regular">Regular duty</option><option value="rotating">Rotating shifts</option><option value="on_call">On-call</option><option value="other">Other</option></select></label>
-        <label className="text-sm font-medium text-slate-700">Study hours per week (optional)<input type="number" min="1" max="112" value={hours} onChange={(e) => setHours(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-950" /></label>
+        <label className="text-sm font-medium text-ink">Target exam (optional)<input value={targetExamCode} onChange={(e) => setTargetExamCode(e.target.value)} placeholder="e.g. FCPS-I, USMLE" className="mt-2 w-full rounded-xl border border-line bg-paper px-4 py-3 text-ink outline-none focus:border-pine" /></label>
+        <label className="text-sm font-medium text-ink">MBBS year (optional)<select value={mbbsYear} onChange={(e) => setMbbsYear(e.target.value)} className="mt-2 w-full rounded-xl border border-line bg-paper px-4 py-3 text-ink outline-none focus:border-pine"><option value="">Not applicable / not sure</option>{[1,2,3,4,5].map((year) => <option key={year} value={year}>{`Year ${year}`}</option>)}</select></label>
+        <label className="text-sm font-medium text-ink">Duty pattern<select value={dutyPattern} onChange={(e) => setDutyPattern(e.target.value)} className="mt-2 w-full rounded-xl border border-line bg-paper px-4 py-3 text-ink outline-none focus:border-pine"><option value="none">No regular duty</option><option value="regular">Regular duty</option><option value="rotating">Rotating shifts</option><option value="on_call">On-call</option><option value="other">Other</option></select></label>
+        <label className="text-sm font-medium text-ink">Study hours per week (optional)<input type="number" min="1" max="112" value={hours} onChange={(e) => setHours(e.target.value)} className="mt-2 w-full rounded-xl border border-line bg-paper px-4 py-3 text-ink outline-none focus:border-pine" /></label>
       </div>
 
       <div>
-        <label className="mb-2 block text-sm font-medium text-slate-700" htmlFor="plan-title">
+        <label className="mb-2 block text-sm font-medium text-ink" htmlFor="plan-title">
           Name your study plan
         </label>
         <input
           autoComplete="off"
-          className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-950 outline-none transition focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20"
+          className="w-full rounded-xl border border-line bg-paper px-4 py-3 text-ink outline-none transition focus:border-pine"
           id="plan-title"
           maxLength={120}
           onChange={(event) => setPlanTitle(event.target.value)}
@@ -133,17 +133,17 @@ export function OnboardingForm() {
       </div>
 
       <div>
-        <label className="mb-2 block text-sm font-medium text-slate-700" htmlFor="target-date">
-          Target date <span className="font-normal text-slate-500">(optional)</span>
+        <label className="mb-2 block text-sm font-medium text-ink" htmlFor="target-date">
+          Target date <span className="font-normal text-ink/50">(optional)</span>
         </label>
         <input
-          className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-950 outline-none transition focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20"
+          className="w-full rounded-xl border border-line bg-paper px-4 py-3 text-ink outline-none transition focus:border-pine"
           id="target-date"
           onChange={(event) => setTargetDate(event.target.value)}
           type="date"
           value={targetDate}
         />
-        <p className="mt-2 text-xs text-slate-500">
+        <p className="mt-2 text-xs text-ink/50">
           This is your personal planning date, not an official exam deadline.
         </p>
       </div>
@@ -155,7 +155,7 @@ export function OnboardingForm() {
       )}
 
       <button
-        className="w-full rounded-xl bg-teal-800 px-4 py-3 font-semibold text-white transition hover:bg-teal-900 focus:outline-none focus:ring-2 focus:ring-teal-700 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+        className="w-full rounded-md bg-pine px-4 py-3 font-semibold text-paper transition hover:bg-[#0c302b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pine disabled:cursor-not-allowed disabled:opacity-60"
         disabled={isSubmitting}
         type="submit"
       >

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   createLibraryItemInputSchema,
   filterLibraryItems,
+  maxLibraryFileSizeBytes,
+  updateLibraryContentInputSchema,
+  validateLibraryFile,
   type LibraryItem,
 } from "./model";
 
@@ -71,5 +74,30 @@ describe("study library model & filter", () => {
     expect(filterLibraryItems(items, "brachial", "all")).toHaveLength(1);
     expect(filterLibraryItems(items, "", "book")).toHaveLength(1);
     expect(filterLibraryItems(items, "pathoma", "note")).toHaveLength(0);
+  });
+
+  it("validates corrected extracted text payloads", () => {
+    expect(
+      updateLibraryContentInputSchema.safeParse({
+        contentText: "Corrected OCR text from anatomy handout.",
+      }).success,
+    ).toBe(true);
+    expect(
+      updateLibraryContentInputSchema.safeParse({
+        contentText: "x".repeat(20001),
+      }).success,
+    ).toBe(false);
+  });
+
+  it("validates private library file type and size limits", () => {
+    expect(validateLibraryFile({ type: "application/pdf", size: 2048 })).toBeNull();
+    expect(validateLibraryFile({ type: "image/jpeg", size: 1024 })).toBeNull();
+    expect(validateLibraryFile({ type: "image/png", size: 1024 })).toBeNull();
+    expect(validateLibraryFile({ type: "image/webp", size: 1024 })).toBeNull();
+    expect(validateLibraryFile({ type: "text/plain", size: 1024 })).toContain("PDF, JPEG, PNG, or WebP");
+    expect(validateLibraryFile({ type: "application/pdf", size: 0 })).toContain("smaller than 10 MB");
+    expect(
+      validateLibraryFile({ type: "application/pdf", size: maxLibraryFileSizeBytes + 1 }),
+    ).toContain("smaller than 10 MB");
   });
 });

@@ -36,7 +36,14 @@ export function TodayFocusPanel({
     [initialBlocks, sessions],
   );
 
-  // Focus timer state (seconds elapsed in current sitting)
+  // Focus timer & sustainable-consistency check-in state
+  const [energyLevel, setEnergyLevel] = useState<"low" | "steady" | "high" | null>(null);
+  const [partialFollowUp, setPartialFollowUp] = useState<{
+    planId: string;
+    title: string;
+    minutes: number;
+  } | null>(null);
+  const [creatingFollowUp, setCreatingFollowUp] = useState(false);
   const [running, setRunning] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -90,10 +97,54 @@ export function TodayFocusPanel({
         prev.map((item) => (item.id === session.id ? payload.session! : item)),
       );
       setElapsedSeconds(0);
+      if (status === "partial") {
+        const remaining = Math.max(
+          5,
+          Math.min(30, session.plannedDurationMinutes - totalCompleted),
+        );
+        setPartialFollowUp({
+          planId: session.planId,
+          title: `${session.title} (follow-up)`,
+          minutes: remaining,
+        });
+      } else {
+        setPartialFollowUp(null);
+      }
     } catch {
       setError("Network error while saving focus session.");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function createFollowUpSession() {
+    if (!partialFollowUp || creatingFollowUp) return;
+    setError(null);
+    setCreatingFollowUp(true);
+    try {
+      const response = await fetch("/api/planner/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          planId: partialFollowUp.planId,
+          title: partialFollowUp.title.slice(0, 120),
+          plannedDurationMinutes: partialFollowUp.minutes,
+        }),
+      });
+      const payload = (await response.json()) as {
+        session?: StudySession;
+        error?: string;
+      };
+      if (!response.ok || !payload.session) {
+        setError(payload.error ?? "Could not schedule follow-up session.");
+        return;
+      }
+      setSessions((prev) => [...prev, payload.session!]);
+      setPartialFollowUp(null);
+    } catch {
+      setError("Network error while scheduling follow-up.");
+    } finally {
+      setCreatingFollowUp(false);
     }
   }
 
@@ -124,6 +175,71 @@ export function TodayFocusPanel({
           </p>
         </div>
       </div>
+
+      {/* Optional energy check-in & sustainable consistency */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Optional energy check-in · Sustainable consistency
+            </p>
+            <p className="mt-1 text-xs text-slate-600">
+              {energyLevel === "low"
+                ? "Low energy today: aim for a short 15–20 min review or save partial progress without guilt."
+                : energyLevel === "steady"
+                  ? "Steady pace: stick to your planned slot and protect your rest window."
+                  : energyLevel === "high"
+                    ? "High focus: tackle a deeper topic while keeping your recovery boundary intact."
+                    : "How is your energy right now? (Optional — helps pace today without streak pressure.)"}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5 text-xs">
+            {(["low", "steady", "high"] as const).map((level) => (
+              <button
+                key={level}
+                type="button"
+                onClick={() => setEnergyLevel((prev) => (prev === level ? null : level))}
+                className={`rounded-lg border px-2.5 py-1 font-medium capitalize ${
+                  energyLevel === level
+                    ? "border-teal-700 bg-teal-50 text-teal-900"
+                    : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                {level}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {partialFollowUp && (
+        <aside className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-4 text-sm">
+          <div>
+            <p className="font-semibold text-teal-950">Partial progress saved</p>
+            <p className="mt-0.5 text-xs text-teal-900">
+              Add a gentle {partialFollowUp.minutes}-minute follow-up to finish &ldquo;
+              {partialFollowUp.title}&rdquo; later?
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={creatingFollowUp}
+              onClick={createFollowUpSession}
+              className="rounded-lg bg-teal-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-900 disabled:opacity-50"
+            >
+              {creatingFollowUp ? "Adding..." : `Schedule ${partialFollowUp.minutes}m follow-up`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPartialFollowUp(null)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Not now
+            </button>
+          </div>
+        </aside>
+      )}
 
       {/* Non-blocking warnings */}
       {workload.warnings.length > 0 && (

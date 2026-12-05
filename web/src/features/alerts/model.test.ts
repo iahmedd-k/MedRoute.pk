@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AvailabilityBlock, StudySession } from "../planner/model";
-import { computeStudyStreak, detectBurnoutAndAlerts } from "./model";
+import {
+  computeStudyStreak,
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  detectBurnoutAndAlerts,
+  isWithinQuietHours,
+} from "./model";
 
 const PLAN_ID = "11111111-1111-4111-8111-111111111111";
 const DAY = 86_400_000;
@@ -94,5 +99,14 @@ describe("study streaks and burnout alerts", () => {
 
     expect(alerts.some((a) => a.code === "BURNOUT_RISK")).toBe(true);
     expect(alerts.some((a) => a.code === "TARGET_DATE_PRESSURE")).toBe(true);
+  });
+
+  it("evaluates overnight and daytime quiet-hour windows", () => {
+    expect(isWithinQuietHours(23, DEFAULT_NOTIFICATION_PREFERENCES)).toBe(true);
+    expect(isWithinQuietHours(6, DEFAULT_NOTIFICATION_PREFERENCES)).toBe(true);
+    expect(isWithinQuietHours(14, DEFAULT_NOTIFICATION_PREFERENCES)).toBe(false);
+    expect(
+      isWithinQuietHours(23, { ...DEFAULT_NOTIFICATION_PREFERENCES, quietHoursEnabled: false }),
+    ).toBe(false);
   });
 });

@@ -8,6 +8,7 @@ import {
   createAvailabilityBlockInputSchema,
   createStudyPlanInputSchema,
   createStudySessionInputSchema,
+  dateOnlySchema,
   studyPlanSchema,
   studySessionSchema,
   updateStudySessionInputSchema,
@@ -400,4 +401,95 @@ export async function createStudySessionsBatch(
     throwDatabaseError("create generated study sessions", error.message);
   }
   return data.map(mapStudySession);
+}
+
+
+export async function updateStudyPlanTargetDate(
+  supabase: PlannerClient,
+  ownerUserId: string,
+  planId: string,
+  rawTargetDate: string | null,
+): Promise<StudyPlan> {
+  const validPlanId = planIdSchema.parse(planId);
+  const validTargetDate = rawTargetDate ? dateOnlySchema.parse(rawTargetDate) : null;
+  await requireActivePlan(supabase, ownerUserId, validPlanId);
+
+  const { data, error } = await supabase
+    .from("study_plans")
+    .update({
+      target_date: validTargetDate,
+      updated_at_ms: Date.now(),
+    })
+    .eq("id", validPlanId)
+    .eq("owner_user_id", ownerUserId)
+    .select("*")
+    .single();
+
+  if (error) {
+    throwDatabaseError("update the study plan target date", error.message);
+  }
+  return mapStudyPlan(data);
+}
+
+
+export class ActiveStudyPlanArchiveError extends Error {
+  constructor() {
+    super("Archive another plan or create a replacement before archiving your active plan.");
+    this.name = "ActiveStudyPlanArchiveError";
+  }
+}
+
+export async function createSavedStudyPlan(
+  supabase: PlannerClient,
+  ownerUserId: string,
+  input: CreateStudyPlanInput,
+): Promise<StudyPlan> {
+  const value = createStudyPlanInputSchema.parse(input);
+  const now = Date.now();
+  const { data, error } = await supabase
+    .from("study_plans")
+    .insert({
+      owner_user_id: ownerUserId,
+      title: value.title,
+      target_date: value.targetDate ?? null,
+      status: "archived",
+      created_at_ms: now,
+      updated_at_ms: now,
+    })
+    .select("*")
+    .single();
+
+  if (error) {
+    throwDatabaseError("save the study plan", error.message);
+  }
+  return mapStudyPlan(data);
+}
+
+export async function activateStudyPlan(
+  supabase: PlannerClient,
+  ownerUserId: string,
+  planId: string,
+): Promise<StudyPlan> {
+  const validPlanId = planIdSchema.parse(planId);
+  await getStudyPlan(supabase, ownerUserId, validPlanId);
+  const now = Date.now();
+
+  await supabase
+    .from("study_plans")
+    .update({ status: "archived", updated_at_ms: now })
+    .eq("owner_user_id", ownerUserId)
+    .eq("status", "active");
+
+  const { data, error } = await supabase
+    .from("study_plans")
+    .update({ status: "active", updated_at_ms: now })
+    .eq("id", validPlanId)
+    .eq("owner_user_id", ownerUserId)
+    .select("*")
+    .single();
+
+  if (error) {
+    throwDatabaseError("activate the study plan", error.message);
+  }
+  return mapStudyPlan(data);
 }

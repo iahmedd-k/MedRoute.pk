@@ -8,7 +8,14 @@ import {
   type RepeatCadence,
   type ShiftPreset,
 } from "../recurrence";
-import { findSessionsNeedingRecovery, suggestRecoverySlots } from "../recovery";
+import {
+  buildWeeklyReviewSummary,
+  findSessionsNeedingRecovery,
+  splitRecoveryWork,
+  suggestRecoverySlots,
+  summarizeRecoveryChoices,
+  type RecoveryChoiceOutcome,
+} from "../recovery";
 import { evaluatePlanWorkload } from "../rules";
 
 interface PlannerWorkspaceProps {
@@ -98,15 +105,66 @@ export function PlannerWorkspace({
   const [genPreview, setGenPreview] = useState<GeneratedPlanPreview | null>(null);
   const [genError, setGenError] = useState<string | null>(null);
   const [genBusy, setGenBusy] = useState(false);
+  const [privateTopicTitle, setPrivateTopicTitle] = useState("");
+  const [privateTopicError, setPrivateTopicError] = useState<string | null>(null);
+  const [privateTopicSaved, setPrivateTopicSaved] = useState(false);
 
   const summary = useMemo(
     () => evaluatePlanWorkload(blocks, sessions),
     [blocks, sessions],
   );
+  const [recoveryChoices, setRecoveryChoices] = useState<RecoveryChoiceOutcome[]>([]);
+  const [dismissedRecoveryIds, setDismissedRecoveryIds] = useState<string[]>([]);
+  const [currentTargetDate, setCurrentTargetDate] = useState<string | null>(targetDate ?? null);
+  const [extendingTarget, setExtendingTarget] = useState(false);
+
   const recoveryItems = useMemo(
-    () => findSessionsNeedingRecovery(blocks, sessions),
-    [blocks, sessions],
+    () =>
+      findSessionsNeedingRecovery(blocks, sessions).filter(
+        (item) => !dismissedRecoveryIds.includes(item.session.id),
+      ),
+    [blocks, sessions, dismissedRecoveryIds],
   );
+
+  const weeklyReview = useMemo(
+    () => buildWeeklyReviewSummary(sessions, nowMs),
+    [sessions, nowMs],
+  );
+
+  const recoveryChoiceCounts = useMemo(
+    () => summarizeRecoveryChoices(recoveryChoices),
+    [recoveryChoices],
+  );
+
+  async function handleExtendTargetDate(days: number) {
+    setUpdateError(null);
+    setExtendingTarget(true);
+    try {
+      const baseMs = currentTargetDate
+        ? Date.parse(`${currentTargetDate}T00:00:00Z`)
+        : nowMs;
+      const nextDate = new Date(baseMs + days * 86_400_000).toISOString().slice(0, 10);
+      const response = await fetch(`/api/planner/plans/${planId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetDate: nextDate }),
+      });
+      const payload = (await response.json()) as {
+        plan?: { targetDate: string | null };
+        error?: string;
+      };
+      if (!response.ok || !payload.plan) {
+        setUpdateError(payload.error ?? "Could not extend target date.");
+        return;
+      }
+      setCurrentTargetDate(payload.plan.targetDate);
+      setRecoveryChoices((prev) => [...prev, "edited"]);
+    } catch {
+      setUpdateError("Network error while extending target date.");
+    } finally {
+      setExtendingTarget(false);
+    }
+  }
 
   function handlePresetChange(nextPreset: ShiftPreset) {
     setBlockPreset(nextPreset);
@@ -315,6 +373,16 @@ export function PlannerWorkspace({
     }
   }
 
+  async function handleSavePrivateTopic(event: FormEvent) {
+    event.preventDefault(); setPrivateTopicError(null); setPrivateTopicSaved(false);
+    try {
+      const response = await fetch("/api/topics", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ planId, title: privateTopicTitle }) });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) { setPrivateTopicError(payload.error ?? "Could not save your private topic."); return; }
+      setPrivateTopicTitle(""); setPrivateTopicSaved(true);
+    } catch { setPrivateTopicError("Network error while saving your private topic."); }
+  }
+
   return (
     <div className="mt-8 space-y-8">
       {/* Workload metrics */}
@@ -360,15 +428,77 @@ export function PlannerWorkspace({
         </aside>
       )}
 
+      {/* Weekly review & target adjustment */}
+      <section
+        aria-label="Weekly review"
+        className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-slate-950">Weekly review</h3>
+            <p className="mt-1 text-xs text-slate-600">{weeklyReview.recommendation}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {currentTargetDate && (
+              <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-700 border border-slate-200">
+                Target: {currentTargetDate}
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={extendingTarget}
+              onClick={() => handleExtendTargetDate(7)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+            >
+              {extendingTarget ? "Extending..." : "Extend target (+7 days)"}
+            </button>
+          </div>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-4 text-xs">
+          <div className="rounded-xl bg-white p-3 border border-slate-200">
+            <p className="text-slate-500">Planned this week</p>
+            <p className="mt-0.5 text-base font-semibold text-slate-950">
+              {weeklyReview.plannedMinutes}m
+            </p>
+          </div>
+          <div className="rounded-xl bg-white p-3 border border-slate-200">
+            <p className="text-slate-500">Completed</p>
+            <p className="mt-0.5 text-base font-semibold text-teal-800">
+              {weeklyReview.completedMinutes}m ({weeklyReview.completionRatePercent}%)
+            </p>
+          </div>
+          <div className="rounded-xl bg-white p-3 border border-slate-200">
+            <p className="text-slate-500">Needs recovery</p>
+            <p className="mt-0.5 text-base font-semibold text-amber-800">
+              {weeklyReview.missedOrPartialMinutes}m
+            </p>
+          </div>
+          <div className="rounded-xl bg-white p-3 border border-slate-200">
+            <p className="text-slate-500">Next week planned</p>
+            <p className="mt-0.5 text-base font-semibold text-slate-950">
+              {weeklyReview.upcomingWeekMinutes}m
+            </p>
+          </div>
+        </div>
+      </section>
+
       {/* Missed-work & conflict recovery panel */}
-      {recoveryItems.length > 0 && (
+      {(recoveryItems.length > 0 || recoveryChoices.length > 0) && (
         <section
           aria-label="Sessions needing recovery"
           className="rounded-2xl border border-teal-200 bg-teal-50/60 p-5"
         >
-          <h3 className="text-base font-semibold text-slate-950">
-            Needs recovery ({recoveryItems.length})
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base font-semibold text-slate-950">
+              Needs recovery ({recoveryItems.length})
+            </h3>
+            {recoveryChoices.length > 0 && (
+              <span className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-700 border border-teal-200">
+                Choices: {recoveryChoiceCounts.accepted} accepted · {recoveryChoiceCounts.edited} edited ·{" "}
+                {recoveryChoiceCounts.dismissed} dismissed
+              </span>
+            )}
+          </div>
           <p className="mt-1 text-xs text-slate-600">
             Missed, partial, or shift-conflicted sessions are never deleted. Move them to an open
             study slot or defer them until you are ready.
@@ -383,6 +513,7 @@ export function PlannerWorkspace({
                 8,
                 2,
               );
+              const split = splitRecoveryWork(item.remainingMinutes, slots);
               const isBusy = updatingSessionId === item.session.id;
               return (
                 <li
@@ -396,21 +527,35 @@ export function PlannerWorkspace({
                         {item.reasonLabel} · {item.remainingMinutes} min needed
                       </p>
                     </div>
-                    {item.session.status !== "deferred" && (
+                    <div className="flex items-center gap-2">
+                      {item.session.status !== "deferred" && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setRecoveryChoices((prev) => [...prev, "edited"]);
+                            handleStatusChange(item.session.id, {
+                              status: "deferred",
+                              scheduledAtMs: null,
+                            });
+                          }}
+                          className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        >
+                          Defer
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() =>
-                          handleStatusChange(item.session.id, {
-                            status: "deferred",
-                            scheduledAtMs: null,
-                          })
-                        }
-                        className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        onClick={() => {
+                          setRecoveryChoices((prev) => [...prev, "dismissed"]);
+                          setDismissedRecoveryIds((prev) => [...prev, item.session.id]);
+                        }}
+                        className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-500 hover:bg-slate-50"
                       >
-                        Defer
+                        Dismiss
                       </button>
-                    )}
+                    </div>
                   </div>
                   <div className="mt-2.5 flex flex-wrap gap-2">
                     {slots.length === 0 ? (
@@ -418,23 +563,45 @@ export function PlannerWorkspace({
                         Add a future study availability block to see open recovery slots.
                       </span>
                     ) : (
-                      slots.map((slot) => (
+                      <>
+                      {slots.map((slot) => (
                         <button
                           key={`${item.session.id}-${slot.startsAtMs}`}
                           type="button"
                           disabled={isBusy}
-                          onClick={() =>
+                          onClick={() => {
+                            setRecoveryChoices((prev) => [...prev, "accepted"]);
                             handleStatusChange(item.session.id, {
                               status: "planned",
                               scheduledAtMs: slot.startsAtMs,
                               plannedDurationMinutes: item.remainingMinutes,
-                            })
-                          }
+                            });
+                          }}
                           className="rounded-lg bg-teal-800 px-2.5 py-1 text-xs font-medium text-white hover:bg-teal-900 disabled:opacity-50"
                         >
                           Move to {slot.blockTitle} ({formatDateTime(slot.startsAtMs)})
                         </button>
                       ))
+                      }
+                      {item.remainingMinutes > 30 && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setRecoveryChoices((prev) => [...prev, "edited"]);
+                            handleStatusChange(item.session.id, {
+                              status: "planned",
+                              plannedDurationMinutes: 30,
+                              scheduledAtMs: null,
+                            });
+                          }}
+                          className="rounded-lg border border-amber-300 px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-50 disabled:opacity-50"
+                        >
+                          Reduce scope to 30 min
+                        </button>
+                      )}
+                      {split.length > 1 && <span className="self-center text-xs text-slate-600">Spread available: {split.map((part) => `${part.plannedDurationMinutes}m ${part.blockTitle}`).join(" + ")}. Choose individual slots to keep control.</span>}
+                      </>
                     )}
                   </div>
                 </li>
@@ -718,6 +885,13 @@ export function PlannerWorkspace({
       </div>
 
       {/* Auto-generate study sessions */}
+      <form onSubmit={handleSavePrivateTopic} className="rounded-2xl border border-slate-200 p-5">
+        <h3 className="text-base font-semibold text-slate-950">Personal topic overlay</h3>
+        <p className="mt-1 text-xs text-slate-600">Save a private topic for this plan. It never changes or claims to be official curriculum.</p>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row"><input value={privateTopicTitle} onChange={(event) => setPrivateTopicTitle(event.target.value)} maxLength={200} required placeholder="e.g. Renal physiology review" className="min-h-10 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"/><button className="rounded-lg border border-teal-700 px-3 py-2 text-sm font-medium text-teal-800 hover:bg-teal-50">Save private topic</button></div>
+        {privateTopicError && <p role="alert" className="mt-2 text-xs font-medium text-rose-700">{privateTopicError}</p>}{privateTopicSaved && <p role="status" className="mt-2 text-xs font-medium text-teal-800">Private topic saved.</p>}
+      </form>
+
       <section className="rounded-2xl border border-slate-200 p-5 space-y-4">
         <div>
           <h3 className="text-base font-semibold text-slate-950">

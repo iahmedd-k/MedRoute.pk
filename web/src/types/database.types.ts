@@ -460,9 +460,30 @@ export type Database = {
           reviewed_at_ms?: number | null;
         }
       >;
+      practice_questions: TableDefinition<{ id:string; exam_id:string|null; topic_id:string|null; stem:string; options:Json; correct_option_index:number; explanation:string; source_kind:string; source_url:string|null; rights_status:string; medical_reviewer:string|null; reviewed_at_ms:number|null; publication_status:string; created_at_ms:number; updated_at_ms:number }, { id?:string; exam_id?:string|null; topic_id?:string|null; stem:string; options:Json; correct_option_index:number; explanation:string; source_kind:string; source_url?:string|null; rights_status?:string; medical_reviewer?:string|null; reviewed_at_ms?:number|null; publication_status?:string; created_at_ms:number; updated_at_ms:number }, { publication_status?:string; rights_status?:string; medical_reviewer?:string|null; reviewed_at_ms?:number|null; updated_at_ms?:number }>;
+      practice_attempts: TableDefinition<{ id:string; owner_user_id:string; plan_id:string|null; exam_id:string|null; mode:string; status:string; started_at_ms:number; expires_at_ms:number|null; submitted_at_ms:number|null; created_at_ms:number }, { id?:string; owner_user_id:string; plan_id?:string|null; exam_id?:string|null; mode:string; status:string; started_at_ms:number; expires_at_ms?:number|null; submitted_at_ms?:number|null; created_at_ms:number }, { status?:string; submitted_at_ms?:number|null }>;
+      practice_attempt_answers: TableDefinition<{ id:string; attempt_id:string; question_id:string; question_order:number; selected_option_index:number|null; is_correct:boolean|null; answered_at_ms:number|null }, { id?:string; attempt_id:string; question_id:string; question_order:number; selected_option_index?:number|null; is_correct?:boolean|null; answered_at_ms?:number|null }, { selected_option_index?:number|null; answered_at_ms?:number|null }>;
+      flashcards: TableDefinition<{id:string;owner_user_id:string;plan_id:string|null;title:string;front_text:string;back_text:string;subject_name:string|null;due_at_ms:number;interval_days:number;ease_factor:number;repetitions:number;lapses:number;created_at_ms:number;updated_at_ms:number},{id?:string;owner_user_id:string;plan_id?:string|null;title:string;front_text:string;back_text:string;subject_name?:string|null;due_at_ms:number;interval_days:number;ease_factor:number;repetitions:number;lapses:number;created_at_ms:number;updated_at_ms:number},{due_at_ms?:number;interval_days?:number;ease_factor?:number;repetitions?:number;lapses?:number;updated_at_ms?:number}>;
+      user_topics: TableDefinition<{id:string;owner_user_id:string;plan_id:string|null;title:string;subject_name:string|null;estimated_minutes:number|null;created_at_ms:number;updated_at_ms:number},{id?:string;owner_user_id:string;plan_id?:string|null;title:string;subject_name?:string|null;estimated_minutes?:number|null;created_at_ms:number;updated_at_ms:number},{title?:string;subject_name?:string|null;estimated_minutes?:number|null;updated_at_ms?:number}>;
     };
     Views: Record<string, never>;
     Functions: {
+      get_practice_attempt_answer_feedback: {
+        Args: { p_attempt_id: string };
+        Returns: Array<{
+          question_id: string;
+          selected_option_index: number | null;
+          stem: string;
+          options: Json;
+          correct_option_index: number;
+          explanation: string;
+          topic_title: string;
+        }>;
+      };
+      activate_study_plan: {
+        Args: { p_plan_id: string };
+        Returns: Database["public"]["Tables"]["study_plans"]["Row"];
+      };
       complete_onboarding: {
         Args: {
           p_study_stage: string;

@@ -58,6 +58,16 @@ export const libraryItemSchema = z.object({
 });
 
 export type LibraryItemType = z.infer<typeof libraryItemTypeSchema>;
+
+export const updateLibraryContentInputSchema = z.object({
+  contentText: z
+    .string()
+    .trim()
+    .max(20000, "Keep extracted or saved text under 20,000 characters.")
+    .nullable(),
+});
+
+export type UpdateLibraryContentInput = z.infer<typeof updateLibraryContentInputSchema>;
 export type CreateLibraryItemInput = z.infer<typeof createLibraryItemInputSchema>;
 export type LibraryItem = z.infer<typeof libraryItemSchema>;
 

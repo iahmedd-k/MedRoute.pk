@@ -28,15 +28,30 @@ export async function POST(request: Request) {
     if (contentType.startsWith("multipart/form-data")) {
       const form = await request.formData();
       const file = form.get("file");
+      const strOrNull = (key: string) => {
+        const val = form.get(key);
+        return typeof val === "string" && val.trim().length > 0 ? val : null;
+      };
       body = {
-        planId: form.get("planId"), itemType: form.get("itemType"), title: form.get("title"),
-        subjectName: form.get("subjectName"), contentText: form.get("contentText"), resourceUrl: form.get("resourceUrl"),
+        planId: strOrNull("planId"),
+        itemType: form.get("itemType"),
+        title: form.get("title"),
+        subjectName: strOrNull("subjectName"),
+        contentText: strOrNull("contentText"),
+        resourceUrl: strOrNull("resourceUrl"),
       };
       const parsed = createLibraryItemInputSchema.safeParse(body);
       if (!parsed.success) return jsonResponse({ error: parsed.error.issues[0]?.message ?? "Check your library item details." }, 400);
       if (!(file instanceof File)) return jsonResponse({ error: "Choose a PDF or image to upload." }, 400);
-      const item = await createUploadedLibraryItem(supabase, user.id, parsed.data, file);
-      return jsonResponse({ item }, 201);
+      try {
+        const item = await createUploadedLibraryItem(supabase, user.id, parsed.data, file);
+        return jsonResponse({ item }, 201);
+      } catch (err) {
+        return jsonResponse(
+          { error: err instanceof Error ? err.message : "Could not upload file." },
+          400,
+        );
+      }
     }
     if (!contentType.startsWith("application/json")) return jsonResponse({ error: "Submit JSON or multipart form data." }, 415);
     body = await request.json();

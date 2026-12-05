@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildStudyAiPrompt, studyAiRequestSchema } from "./model";
+import {
+  buildStudyAiPrompt,
+  ocrRequestSchema,
+  searchSelectedStudyText,
+  studyAiRequestSchema,
+} from "./model";
 
 describe("selected-context study AI model", () => {
   it("builds a non-clinical prompt bounded to the selected excerpt", () => {
@@ -30,5 +35,31 @@ describe("selected-context study AI model", () => {
         selectedExcerpt: "a".repeat(4001),
       }).success,
     ).toBe(false);
+  });
+
+  it("supports search_selected_file prompt and local passage search", () => {
+    const prompt = buildStudyAiPrompt({
+      action: "search_selected_file",
+      selectedTitle: "Renal Physiology PDF",
+      selectedExcerpt: "Loop diuretics inhibit NKCC2 in the thick ascending limb.",
+      userQuestion: "NKCC2 thick ascending",
+    });
+    expect(prompt.userPrompt).toContain("Locate and quote the most relevant passages");
+
+    const matches = searchSelectedStudyText(
+      "Line 1: Proximal tubule reabsorbs bicarbonate.\nLine 2: Loop diuretics inhibit NKCC2 in the thick ascending limb.\nLine 3: Thiazides inhibit NCC.",
+      "NKCC2 limb",
+    );
+    expect(matches).toEqual([
+      {
+        lineNumber: 2,
+        excerpt: "Line 2: Loop diuretics inhibit NKCC2 in the thick ascending limb.",
+      },
+    ]);
+
+    expect(ocrRequestSchema.safeParse({ itemId: "not-a-uuid" }).success).toBe(false);
+    expect(
+      ocrRequestSchema.safeParse({ itemId: "11111111-1111-4111-8111-111111111111" }).success,
+    ).toBe(true);
   });
 });

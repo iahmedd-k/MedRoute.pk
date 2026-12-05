@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { AvailabilityBlock, StudySession } from "../planner/model";
 import { evaluatePlanWorkload } from "../planner/rules";
 
@@ -219,4 +220,38 @@ export function detectBurnoutAndAlerts(
   }
 
   return alerts;
+}
+
+export const notificationPreferencesSchema = z.object({
+  inAppAlerts: z.boolean(),
+  emailDigestEnabled: z.boolean(),
+  quietHoursEnabled: z.boolean(),
+  quietStartHour: z.number().int().min(0).max(23),
+  quietEndHour: z.number().int().min(0).max(23),
+});
+
+export type NotificationPreferences = z.infer<typeof notificationPreferencesSchema>;
+
+export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
+  inAppAlerts: true,
+  emailDigestEnabled: true,
+  quietHoursEnabled: true,
+  quietStartHour: 22,
+  quietEndHour: 7,
+};
+
+/**
+ * Check whether `localHour` (0-23) falls inside the user's configured quiet hours.
+ * Supports overnight windows (e.g. 22:00 to 07:00).
+ */
+export function isWithinQuietHours(
+  localHour: number,
+  prefs: NotificationPreferences,
+): boolean {
+  if (!prefs.quietHoursEnabled) return false;
+  if (prefs.quietStartHour === prefs.quietEndHour) return false;
+  if (prefs.quietStartHour < prefs.quietEndHour) {
+    return localHour >= prefs.quietStartHour && localHour < prefs.quietEndHour;
+  }
+  return localHour >= prefs.quietStartHour || localHour < prefs.quietEndHour;
 }

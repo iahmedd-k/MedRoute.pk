@@ -2,9 +2,18 @@
 
 ## Current state
 
-The web app is a Next.js 16 App Router project in `web/`, using React, TypeScript strict mode, and Tailwind CSS. Authentication and the existing onboarding/planner persistence paths now use Supabase Auth and PostgreSQL. Supabase SSR cookies are refreshed by `web/proxy.ts`; server-side route and page access uses verified Supabase users. The additive planner migration is applied to the configured project, and the two-user/anonymous RLS integration check passes. The local project URL/key configuration builds successfully. Browser verification confirms that unauthenticated dashboard access redirects to sign-in; the full signup/email-confirmation/onboarding/sign-out flow remains pending an approved test account.
+The web app is a Next.js 16 App Router project in `web/`, using React 19, TypeScript strict mode, and Tailwind CSS. Authentication and all user-owned persistence use Supabase Auth and Supabase PostgreSQL with Row Level Security (RLS). Supabase SSR cookies are refreshed by `web/proxy.ts`; server-side route and page access uses verified Supabase users.
 
-The current product flow is sign-up/sign-in, self-reported onboarding, first-plan creation, and a protected dashboard. Availability and study-session data models exist, but user-facing planning flows remain future features.
+The following user-facing and admin-governed modules are implemented in `web/`:
+- **Auth & Onboarding:** `/sign-in`, `/sign-up`, `/auth/callback`, `/onboarding` (qualification-aware profile and first-plan setup).
+- **Shift-Aware Planner & Calendar:** `/dashboard`, `/today` (focus mode + timer), and `/calendar` (Day, Week, and Month views), with availability/shift blocks, recurring patterns, workload/post-call recovery rules, automatic session generation, and missed-work recovery.
+- **Progress, Revision & Alerts:** `/progress` (topic coverage, readiness score, revision queue, weak-topic tracking) and `/alerts` (duty-safe study streaks, burnout warnings, smart alerts, and Resend email digest trigger).
+- **Library, Private Uploads, OCR & Study AI:** `/library` (notes, books, links, private Supabase Storage PDF/image uploads, user-triggered OCR via `/api/study-ai/ocr`, inline extracted-text correction via `PATCH /api/library/[id]`, local selected-file passage search, and online-only selected-context Study AI via `/api/study-ai`).
+- **Content Governance, Explore, Merit & Papers:** `/admin` (draft/review/publish and validated import), `/explore` and `/explore/[code]`, `/updates` (PRP merit calculator and official updates feed), and `/papers` (official sample and past-paper directory).
+- **Privacy & Health:** `/settings` (JSON data export and account deletion) and `/api/health`.
+- **Primary Email:** Server-only Resend integration (`web/src/lib/email/`) powering `/api/alerts/email`.
+
+Still pending / not yet completed: Google Calendar/Drive OAuth, offline/PWA sync, full-repo `/practice` MCQ runner (only schema/domain draft exists; untracked draft files currently block full-repo `lint`/`build`), and official CPSP FCPS Part-I curriculum intake.
 
 ## Stack
 
@@ -17,8 +26,10 @@ The current product flow is sign-up/sign-in, self-reported onboarding, first-pla
 | Application database | Supabase PostgreSQL with RLS | Planner schema migration applied; owner/child isolation tested |
 | Database tooling | `pg`-based connection, migration, and RLS verification scripts | TLS-verified and server-only |
 | Icons | Lucide React | Installed |
-| Unit tests | Vitest | Installed; focused configuration and auth-model tests are present |
-| Browser tests | Playwright Test | Installed; browser binaries/configuration and final Supabase journey verification remain pending |
+| Unit tests | Vitest | Installed; 25 test files / 61 unit tests passing |
+| Browser tests | Playwright Test | Installed; E2E smoke suite scaffolded (`tests/e2e/`) |
+| Transactional email | Resend (`src/lib/email/`) | Implemented (server-only REST adapter + `/api/alerts/email`) |
+| Study AI & OCR | Gemini (`gemini-2.5-flash`, server-only) | Implemented for selected-context Study AI and user-triggered OCR |
 | Hosting | Vercel (app) | Planned after browser, privacy, and remaining launch checks |
 | UI component generator | shadcn/ui | Deferred until a feature needs components |
 
@@ -57,13 +68,25 @@ Dependency versions are recorded in `web/package-lock.json`. Add or configure to
 web/
   proxy.ts
   src/
-    app/             # Thin App Router routes, layouts, error.tsx, not-found.tsx, API handlers
-    components/      # Shared presentation components (ui/ and layout/)
-    features/        # Feature-sliced domain modules (auth/, planner/, etc.)
+    app/             # Thin App Router routes grouped into (public)/, (auth)/, (app)/, (admin)/ + api/
+    components/      # Shared presentation components (ui/ and layout/ AppShell & PublicHeader)
+    features/        # Feature-sliced domain modules
+      account/       # Data export and account deletion (/settings)
+      admin/         # Admin import, review, and publish (/admin)
+      alerts/        # Streaks, burnout warnings, alerts centre, email digest (/alerts)
       auth/          # Supabase Auth UI and verified server-user access
-      onboarding/    # Authenticated profile and first-plan setup
-      planner/       # Planner schemas and Supabase-backed server repositories
+      explore/       # Public exam & pathway explorer (/explore)
+      health/        # Database health probe (/api/health)
+      library/       # Personal notes, links, private uploads, OCR correction (/library)
+      merit/         # PRP merit calculator & official updates (/updates)
+      onboarding/    # Authenticated profile and first-plan setup (/onboarding)
+      papers/        # Official sample and past-paper directory (/papers)
+      planner/       # Planner rules, recurrence, recovery, generator, /today, /calendar
+      progress/      # Topic coverage & readiness dashboard (/progress)
+      revision/      # Revision queue & weak-topic tracking
+      study-ai/      # Selected-context Study AI, user-triggered OCR, selected-file search
     lib/
+      email/         # Server-only Resend transactional email adapter
       supabase/      # Browser/server clients and public environment validation
     types/           # Shared application-wide TypeScript and database types
   supabase/

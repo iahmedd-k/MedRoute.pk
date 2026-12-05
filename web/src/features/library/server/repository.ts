@@ -4,10 +4,13 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
 import {
+  acceptedLibraryFileTypes,
   createLibraryItemInputSchema,
   libraryItemSchema,
+  updateLibraryContentInputSchema,
   type CreateLibraryItemInput,
   type LibraryItem,
+  type UpdateLibraryContentInput,
 } from "../model";
 
 type LibraryClient = SupabaseClient<Database>;
@@ -186,4 +189,76 @@ export async function createLibraryFileUrl(
     .createSignedUrl(data.storage_path, 60);
   if (signedError || !signed?.signedUrl) throw new Error(`Could not open library file: ${signedError?.message ?? "unknown error"}`);
   return signed.signedUrl;
+}
+
+export async function updateLibraryItemContent(
+  supabase: LibraryClient,
+  ownerUserId: string,
+  itemId: string,
+  rawInput: UpdateLibraryContentInput,
+): Promise<LibraryItem> {
+  const validOwner = uuidSchema.parse(ownerUserId);
+  const validId = uuidSchema.parse(itemId);
+  const input = updateLibraryContentInputSchema.parse(rawInput);
+
+  const { data, error } = await supabase
+    .from("library_items")
+    .update({
+      content_text: input.contentText,
+      updated_at_ms: Date.now(),
+    })
+    .eq("id", validId)
+    .eq("owner_user_id", validOwner)
+    .select("*")
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Could not update library item: ${error.message}`);
+  }
+  if (!data) {
+    throw new LibraryItemNotFoundError(validId);
+  }
+  return mapLibraryItem(data);
+}
+
+export async function getOwnedLibraryFile(
+  supabase: LibraryClient,
+  ownerUserId: string,
+  itemId: string,
+): Promise<{ id: string; title: string; mimeType: string; bytes: Buffer }> {
+  const validOwner = uuidSchema.parse(ownerUserId);
+  const validId = uuidSchema.parse(itemId);
+
+  const { data, error } = await supabase
+    .from("library_items")
+    .select("id, title, storage_path, mime_type")
+    .eq("id", validId)
+    .eq("owner_user_id", validOwner)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Could not load library file: ${error.message}`);
+  }
+  if (!data || !data.storage_path || !data.mime_type) {
+    throw new LibraryItemNotFoundError(validId);
+  }
+  if (!acceptedLibraryFileTypes.includes(data.mime_type as (typeof acceptedLibraryFileTypes)[number])) {
+    throw new Error("OCR supports PDF, JPEG, PNG, and WebP files only.");
+  }
+
+  const { data: blob, error: downloadError } = await supabase.storage
+    .from("study-library")
+    .download(data.storage_path);
+
+  if (downloadError || !blob) {
+    throw new Error(`Could not download library file for OCR: ${downloadError?.message ?? "unknown error"}`);
+  }
+
+  const arrayBuffer = await blob.arrayBuffer();
+  return {
+    id: data.id,
+    title: data.title,
+    mimeType: data.mime_type,
+    bytes: Buffer.from(arrayBuffer),
+  };
 }

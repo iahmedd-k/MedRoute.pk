@@ -5,6 +5,7 @@ import {
   StudyAiNotConfiguredError,
   runSelectedContextStudyAi,
 } from "@/features/study-ai/server/provider";
+import { checkStudyAiRateLimit } from "@/features/study-ai/server/rate-limit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 function jsonResponse(body: object, status: number): NextResponse {
@@ -25,6 +26,16 @@ export async function POST(request: Request) {
   const user = await getAuthenticatedUser(supabase);
   if (!user) {
     return jsonResponse({ error: "Sign in before using Study AI." }, 401);
+  }
+
+  const rate = checkStudyAiRateLimit(user.id);
+  if (!rate.allowed) {
+    const res = jsonResponse(
+      { error: "Study AI rate limit reached. Please wait a few minutes before trying again." },
+      429,
+    );
+    res.headers.set("Retry-After", String(rate.retryAfterSeconds));
+    return res;
   }
 
   let body: unknown;

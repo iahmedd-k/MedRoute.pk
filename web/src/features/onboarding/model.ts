@@ -29,6 +29,10 @@ export const completeOnboardingInputSchema = z.object({
   resourcePreference: z.enum(["books", "videos", "questions", "mixed", "unsure"]).nullable().optional(),
 });
 
+export const updateProfileInputSchema = completeOnboardingInputSchema
+  .omit({ planTitle: true, targetDate: true })
+  .strict();
+
 export const userProfileSchema = z.object({
   userId: z.string().uuid(),
   studyStage: studyStageSchema,
@@ -52,5 +56,7 @@ export const onboardingErrorResponseSchema = z.object({
 });
 
 export type CompleteOnboardingInput = z.infer<typeof completeOnboardingInputSchema>;
+export type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
+export type StudyStage = z.infer<typeof studyStageSchema>;
 export type UserProfile = z.infer<typeof userProfileSchema>;
 export type OnboardingResult = z.infer<typeof onboardingResponseSchema>;

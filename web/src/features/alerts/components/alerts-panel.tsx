@@ -1,5 +1,7 @@
 import Link from "next/link";
 import type { PlannerAlert, StudyStreakSummary } from "../model";
+import { EmailDigestButton } from "./email-digest-button";
+import { QuietHoursPanel } from "./quiet-hours-panel";
 
 interface AlertsPanelProps {
   planTitle: string;
@@ -20,13 +22,13 @@ export function AlertsPanel({ planTitle, streak, alerts }: AlertsPanelProps) {
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-teal-200 bg-teal-50/60 p-4">
           <p className="text-xs font-medium uppercase tracking-wide text-teal-900">
-            Current study streak
+            Sustainable consistency
           </p>
           <p className="mt-1 text-2xl font-semibold text-slate-950">
             {streak.currentStreakDays} day(s)
           </p>
           <p className="mt-1 text-xs text-slate-600">
-            Protected across {streak.protectedDutyDays} duty/rest day(s)
+            Protected across {streak.protectedDutyDays} duty/rest day(s) — never penalises clinical shifts
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200 p-4">
@@ -47,9 +49,12 @@ export function AlertsPanel({ planTitle, streak, alerts }: AlertsPanelProps) {
 
       {/* Alerts list */}
       <section>
-        <h2 className="text-base font-semibold text-slate-950">
-          Smart alerts ({alerts.length})
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-slate-950">
+            Smart alerts ({alerts.length})
+          </h2>
+          <EmailDigestButton />
+        </div>
         {alerts.length === 0 ? (
           <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center">
             <p className="text-sm font-medium text-slate-900">
@@ -81,6 +86,8 @@ export function AlertsPanel({ planTitle, streak, alerts }: AlertsPanelProps) {
           </ul>
         )}
       </section>
+
+      <QuietHoursPanel />
     </div>
   );
 }

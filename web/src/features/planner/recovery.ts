@@ -3,6 +3,7 @@ import { checkSessionPlacement, DEFAULT_POST_SHIFT_RECOVERY_HOURS } from "./rule
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 3_600_000;
+const MS_PER_DAY = 86_400_000;
 
 export type RecoveryReason =
   | "missed"
@@ -23,6 +24,30 @@ export interface RecoverySlotSuggestion {
   endsAtMs: number;
   availableMinutes: number;
   blockTitle: string;
+}
+
+export interface RecoverySplitSuggestion {
+  startsAtMs: number;
+  plannedDurationMinutes: number;
+  blockTitle: string;
+}
+
+/** Split remaining work across safe suggested slots without dropping minutes. */
+export function splitRecoveryWork(
+  remainingMinutes: number,
+  slots: readonly RecoverySlotSuggestion[],
+): RecoverySplitSuggestion[] {
+  let remaining = Math.max(0, Math.floor(remainingMinutes));
+  const result: RecoverySplitSuggestion[] = [];
+  for (const slot of slots) {
+    if (remaining === 0) break;
+    const minutes = Math.min(remaining, slot.availableMinutes);
+    if (minutes > 0) {
+      result.push({ startsAtMs: slot.startsAtMs, plannedDurationMinutes: minutes, blockTitle: slot.blockTitle });
+      remaining -= minutes;
+    }
+  }
+  return remaining === 0 ? result : [];
 }
 
 function subtractInterval(
@@ -194,4 +219,102 @@ export function suggestRecoverySlots(
   }
 
   return suggestions;
+}
+
+export type RecoveryChoiceOutcome = "accepted" | "edited" | "dismissed";
+
+export interface RecoveryChoiceSummary {
+  accepted: number;
+  edited: number;
+  dismissed: number;
+}
+
+export function summarizeRecoveryChoices(
+  outcomes: readonly RecoveryChoiceOutcome[],
+): RecoveryChoiceSummary {
+  let accepted = 0;
+  let edited = 0;
+  let dismissed = 0;
+  for (const outcome of outcomes) {
+    if (outcome === "accepted") accepted += 1;
+    else if (outcome === "edited") edited += 1;
+    else if (outcome === "dismissed") dismissed += 1;
+  }
+  return { accepted, edited, dismissed };
+}
+
+export interface WeeklyReviewSummary {
+  weekStartMs: number;
+  weekEndMs: number;
+  plannedMinutes: number;
+  completedMinutes: number;
+  missedOrPartialMinutes: number;
+  upcomingWeekMinutes: number;
+  completionRatePercent: number;
+  recommendation: string;
+}
+
+/**
+ * Summarize the Mon-Sun week containing `anchorMs` and upcoming 7 days to support
+ * user-confirmed weekly review adjustments.
+ */
+export function buildWeeklyReviewSummary(
+  sessions: readonly StudySession[],
+  anchorMs: number,
+): WeeklyReviewSummary {
+  const d = new Date(anchorMs);
+  const anchorDayStart = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  const utcDay = new Date(anchorDayStart).getUTCDay();
+  const offsetFromMonday = utcDay === 0 ? 6 : utcDay - 1;
+  const weekStartMs = anchorDayStart - offsetFromMonday * MS_PER_DAY;
+  const weekEndMs = weekStartMs + 7 * MS_PER_DAY;
+  const nextWeekEndMs = weekEndMs + 7 * MS_PER_DAY;
+
+  let plannedMinutes = 0;
+  let completedMinutes = 0;
+  let missedOrPartialMinutes = 0;
+  let upcomingWeekMinutes = 0;
+
+  for (const session of sessions) {
+    if (session.scheduledAtMs === null) continue;
+    if (session.scheduledAtMs >= weekStartMs && session.scheduledAtMs < weekEndMs) {
+      plannedMinutes += session.plannedDurationMinutes;
+      completedMinutes += session.completedDurationMinutes;
+      if (session.status === "missed") {
+        missedOrPartialMinutes += session.plannedDurationMinutes;
+      } else if (session.status === "partial") {
+        missedOrPartialMinutes += Math.max(
+          0,
+          session.plannedDurationMinutes - session.completedDurationMinutes,
+        );
+      }
+    } else if (session.scheduledAtMs >= weekEndMs && session.scheduledAtMs < nextWeekEndMs) {
+      if (session.status === "planned") {
+        upcomingWeekMinutes += session.plannedDurationMinutes;
+      }
+    }
+  }
+
+  const completionRatePercent =
+    plannedMinutes > 0 ? Math.min(100, Math.round((completedMinutes / plannedMinutes) * 100)) : 0;
+
+  let recommendation = "On track — keep your current pace.";
+  if (missedOrPartialMinutes > 0 && upcomingWeekMinutes > 0) {
+    recommendation =
+      "Carry forward missed minutes into open slots next week or extend your target date.";
+  } else if (missedOrPartialMinutes > 0) {
+    recommendation =
+      "Use recovery suggestions below to reschedule missed minutes or reduce scope.";
+  }
+
+  return {
+    weekStartMs,
+    weekEndMs,
+    plannedMinutes,
+    completedMinutes,
+    missedOrPartialMinutes,
+    upcomingWeekMinutes,
+    completionRatePercent,
+    recommendation,
+  };
 }

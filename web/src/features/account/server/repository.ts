@@ -2,6 +2,12 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database.types";
+import {
+  updateProfileInputSchema,
+  userProfileSchema,
+  type UpdateProfileInput,
+  type UserProfile,
+} from "@/features/onboarding/model";
 import { getUserProfile } from "@/features/onboarding/server/repository";
 import {
   listAvailabilityBlocks,
@@ -40,6 +46,50 @@ export async function exportUserAccountData(
     plans,
     availabilityBlocks: blocksByPlan.flat(),
     studySessions: sessionsByPlan.flat(),
+  });
+}
+
+/**
+ * Update the authenticated user's study stage and personalisation preferences.
+ */
+export async function updateUserProfile(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  rawInput: UpdateProfileInput,
+): Promise<UserProfile> {
+  const input = updateProfileInputSchema.parse(rawInput);
+
+  const { data, error } = await supabase
+    .from("user_profiles")
+    .update({
+      study_stage: input.studyStage,
+      target_exam_code: input.targetExamCode ?? null,
+      specialty_interest: input.specialtyInterest ?? null,
+      mbbs_year: input.mbbsYear ?? null,
+      duty_pattern: input.dutyPattern ?? null,
+      available_hours_per_week: input.availableHoursPerWeek ?? null,
+      resource_preference: input.resourcePreference ?? null,
+      updated_at_ms: Date.now(),
+    })
+    .eq("user_id", userId)
+    .select("*")
+    .single();
+
+  if (error) {
+    throw new Error(`Could not update profile: ${error.message}`);
+  }
+
+  return userProfileSchema.parse({
+    userId: data.user_id,
+    studyStage: data.study_stage,
+    targetExamCode: data.target_exam_code,
+    specialtyInterest: data.specialty_interest,
+    mbbsYear: data.mbbs_year,
+    dutyPattern: data.duty_pattern,
+    availableHoursPerWeek: data.available_hours_per_week,
+    resourcePreference: data.resource_preference,
+    createdAtMs: data.created_at_ms,
+    updatedAtMs: data.updated_at_ms,
   });
 }
 

@@ -10,7 +10,7 @@ export const dateOnlySchema = z
 
 const unixMillisecondsSchema = z.number().int().safe().nonnegative();
 
-export const studyPlanStatusSchema = z.enum(["active", "archived"]);
+export const studyPlanStatusSchema = z.enum(["active", "inactive", "archived"]);
 export const availabilityBlockKindSchema = z.enum(["study", "class", "shift", "rest", "busy"]);
 export const studySessionStatusSchema = z.enum([
   "planned",
