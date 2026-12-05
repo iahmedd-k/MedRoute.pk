@@ -20,6 +20,18 @@ describe("Supabase public configuration", () => {
     });
   });
 
+  it("supports the existing local Supabase variable names", () => {
+    expect(
+      getSupabasePublicConfiguration({
+        SUPABASE_PROJECT_URL: "https://example-project.supabase.co",
+        SUPABASE_PUBLISH_EKY: "sb_publishable_test",
+      }),
+    ).toEqual({
+      url: "https://example-project.supabase.co",
+      publishableKey: "sb_publishable_test",
+    });
+  });
+
   it("allows local HTTP only on loopback hosts", () => {
     expect(
       getSupabasePublicConfiguration({

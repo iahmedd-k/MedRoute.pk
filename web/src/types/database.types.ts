@@ -113,6 +113,7 @@ export type Database = {
           title?: string;
           status?: string;
           scheduled_at_ms?: number | null;
+          planned_duration_minutes?: number;
           completed_duration_minutes?: number;
           updated_at_ms?: number;
         }

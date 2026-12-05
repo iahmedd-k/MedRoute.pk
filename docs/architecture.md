@@ -2,7 +2,7 @@
 
 ## Current state
 
-The web app is a Next.js 16 App Router project in `web/`, using React, TypeScript strict mode, and Tailwind CSS. Authentication and the existing onboarding/planner persistence paths now use Supabase Auth and PostgreSQL. Supabase SSR cookies are refreshed by `web/proxy.ts`; server-side route and page access uses verified Supabase users. The additive planner migration is applied to the configured project, and the two-user/anonymous RLS integration check passes. The end-to-end browser auth flow still requires the local public Supabase URL and publishable key plus a browser verification pass.
+The web app is a Next.js 16 App Router project in `web/`, using React, TypeScript strict mode, and Tailwind CSS. Authentication and the existing onboarding/planner persistence paths now use Supabase Auth and PostgreSQL. Supabase SSR cookies are refreshed by `web/proxy.ts`; server-side route and page access uses verified Supabase users. The additive planner migration is applied to the configured project, and the two-user/anonymous RLS integration check passes. Browser auth verification is pending: the configured project URL in the local environment currently fails URL validation.
 
 The current product flow is sign-up/sign-in, self-reported onboarding, first-plan creation, and a protected dashboard. Availability and study-session data models exist, but user-facing planning flows remain future features.
 

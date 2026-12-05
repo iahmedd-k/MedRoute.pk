@@ -330,23 +330,29 @@ export async function updateStudySessionStatus(
 
   await requireActivePlan(supabase, validOwnerUserId, existing.plan_id);
 
+  const nextPlanned = value.plannedDurationMinutes ?? existing.planned_duration_minutes;
+  const nextScheduled =
+    value.scheduledAtMs !== undefined ? value.scheduledAtMs : existing.scheduled_at_ms;
+
   let nextCompleted = existing.completed_duration_minutes;
   if (value.completedDurationMinutes !== undefined) {
     nextCompleted = value.completedDurationMinutes;
   } else if (value.status === "completed") {
-    nextCompleted = existing.planned_duration_minutes;
+    nextCompleted = nextPlanned;
   } else if (value.status === "planned" || value.status === "missed") {
     nextCompleted = 0;
   }
 
-  if (nextCompleted < 0 || nextCompleted > existing.planned_duration_minutes) {
-    throw new PlannerDurationRangeError(existing.planned_duration_minutes);
+  if (nextCompleted < 0 || nextCompleted > nextPlanned) {
+    throw new PlannerDurationRangeError(nextPlanned);
   }
 
   const { data, error } = await supabase
     .from("study_sessions")
     .update({
       status: value.status,
+      scheduled_at_ms: nextScheduled,
+      planned_duration_minutes: nextPlanned,
       completed_duration_minutes: nextCompleted,
       updated_at_ms: Date.now(),
     })

@@ -22,6 +22,7 @@ Set the following in the ignored `.env.local` file:
 - `SUPABASE_DB_CA_CERT`: optional local path to the project's trusted PEM root certificate.
 
 Do not use the PostgreSQL URI as the app URL. Never add a service-role key to app environment settings or paste secrets into chat. Configure the Supabase Auth redirect allow-list to include `http://localhost:3000/auth/callback` (and any other local callback origin you use).
+For compatibility with an existing local `.env`, `SUPABASE_PROJECT_URL` and `SUPABASE_PUBLISH_EKY` are accepted as aliases for the two public settings. The app validates that the key is publishable/anon before exposing it to the client; a generic `PROJECT_KEY` is never read.
 Set the public values before starting Next.js; `NEXT_PUBLIC_` settings are embedded into the client bundle at build time.
 
 Before starting the app, apply the schema and verify its policies:

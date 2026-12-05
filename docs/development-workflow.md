@@ -11,6 +11,7 @@ Copy-Item .env.example .env.local
 ```
 
 Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in the ignored environment file for app Auth and Data API requests. For schema work, also set the server-only `SUPABASE_DB_URL` and optional `SUPABASE_DB_CA_CERT`. The app URL is the HTTPS Supabase project API URL; it is not the PostgreSQL connection URI. Never add a service-role key to app code or browser configuration.
+For compatibility, `SUPABASE_PROJECT_URL` and `SUPABASE_PUBLISH_EKY` are accepted aliases; only a recognized publishable/anon key can be exposed. A generic `PROJECT_KEY` is not used.
 Set the public values before starting Next.js because `NEXT_PUBLIC_` variables are embedded into the client bundle at build time.
 
 Configure Supabase Auth's redirect allow-list for the local callback URL `http://localhost:3000/auth/callback`. For hosted projects with email confirmation enabled, confirm that the email template redirects to this callback.

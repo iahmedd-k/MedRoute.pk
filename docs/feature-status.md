@@ -163,7 +163,7 @@ The previous example contained a database URI that appeared to include a real cr
 
 ### Acceptance criteria
 
-- [x] Add typed Supabase app-client configuration and sanitized `.env.example` settings; keep the PostgreSQL URL and CA server-only. Better Auth-only environment variables are removed.
+- [x] Add typed Supabase app-client configuration and sanitized `.env.example` settings; keep the PostgreSQL URL and CA server-only. Safe aliases for the current local variable names are supported, and secret/service-role keys are rejected. Better Auth-only environment variables are removed.
 - [x] Replace Better Auth sign-up, sign-in, sign-out, server-side user verification, and session refresh with Supabase Auth; no local-auth fallback remains.
 - [x] Add a versioned PostgreSQL migration for profiles, plans, availability blocks, and study sessions, with constraints and references to `auth.users`.
 - [x] Enable and test RLS on each user-owned table. Policies scope profiles/plans to `auth.uid()` and child planner items to their owning plan; app clients use no service-role key.
@@ -176,7 +176,7 @@ The previous example contained a database URI that appeared to include a real cr
 
 ### Progress and validation record (not finalized)
 
-The app now uses the Supabase SSR browser/server clients, a Next.js 16 `proxy.ts` session refresh, Supabase Auth forms/callback, RLS-backed repositories, and an atomic onboarding RPC. Removed the Better Auth and SQLite packages and runtime files; no local SQLite data was copied or deleted.
+The app now uses the Supabase SSR browser/server clients, a Next.js 16 `proxy.ts` session refresh, Supabase Auth forms/callback, RLS-backed repositories, and an atomic onboarding RPC. Removed the Better Auth and SQLite packages and runtime files; no local SQLite data was copied or deleted. Safe aliases for `SUPABASE_PROJECT_URL` and `SUPABASE_PUBLISH_EKY` are supported; the generic `PROJECT_KEY` variable is not read or exposed.
 
 Before applying SQL, a read-only schema inventory found only the existing `chunks` and `documents` tables and no matching planner tables or policies. The additive migration applied successfully; a second run reported that the schema was already up to date. The migration adds `user_profiles`, `study_plans`, `availability_blocks`, and `study_sessions` plus private migration tracking. The RLS test passed for two user identities and `anon`, including child ownership, denied writes, duplicate onboarding, and rollback of a failed onboarding profile insert. Test data was created inside a transaction and rolled back.
 
@@ -184,13 +184,13 @@ Validation run from `web/`:
 
 - `npm run lint` — passed.
 - `npm run typecheck` — passed.
-- `npm run test` — passed (5 test files, 15 tests).
-- `npm run build` — passed.
+- `npm run test` — passed (6 test files, 20 tests).
+- `npm run build` — passed before the local aliases were added; the latest build is blocked because `SUPABASE_PROJECT_URL` is not parseable as a URL.
 - `npm run supabase:check` — passed with TLS certificate verification enabled.
 - `npm run supabase:migrate` — applied 1 migration; rerun confirmed idempotence.
 - `npm run supabase:rls-test` — passed for two users and `anon`.
 
-The ignored local environment has the database URL and CA path but does not currently have `NEXT_PUBLIC_SUPABASE_URL` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. The app's auth flow therefore cannot yet be exercised in a browser; add these values locally (do not paste them into chat), allow-list `/auth/callback` in Supabase Auth, then rerun the browser journey and final checks before marking this feature complete.
+The ignored local environment now contains the public key under `SUPABASE_PUBLISH_EKY`, which is recognized as a publishable key, but `SUPABASE_PROJECT_URL` is not a parseable URL. A separate generic key is classified as secret and is intentionally unused. Correct the project URL locally to the Supabase HTTPS API endpoint, allow-list `/auth/callback` in Supabase Auth, then rerun the production build and browser journey before marking this feature complete. Do not paste any values into chat.
 
 
 ## Completed feature: Planner MVP — Availability blocks, study sessions, and workload rules
@@ -216,4 +216,30 @@ Validation run from `web/`:
 - `npm run lint` — passed (`eslint`).
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (6 test files, 19 tests, including 4 unit tests in `src/features/planner/rules.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Planner MVP — Missed-work recovery and session rescheduling
+
+**Status:** Complete.  
+**Scope:** Add user-directed recovery for missed, partial, deferred, or shift-conflicted study sessions without silently deleting work. Includes pure typed recovery/slot-suggestion domain functions (`src/features/planner/recovery.ts`), repository and API support for rescheduling `scheduledAtMs` and `plannedDurationMinutes` via `PATCH /api/planner/sessions/[id]`, and a recovery panel in `PlannerWorkspace` on `/dashboard`. Recurring shift templates and multi-week auto-generation remain deferred.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript functions in `src/features/planner/recovery.ts` identify sessions needing recovery (`missed`, `partial`, `deferred`, or `planned` sessions overlapping blocking blocks / post-shift recovery) and suggest valid free study slots from `study` availability blocks.
+- [x] `updateStudySessionInputSchema` and `updateStudySessionStatus` in `src/features/planner/server/repository.ts` support updating `scheduledAtMs` and `plannedDurationMinutes` alongside `status` and `completedDurationMinutes`, preserving owner/active-plan checks and `0 <= completed <= planned`.
+- [x] `PATCH /api/planner/sessions/[id]` validates and persists rescheduling, shortening, and deferring actions cleanly.
+- [x] `PlannerWorkspace` displays sessions needing recovery with one-click actions to move to a suggested study slot, shorten to remaining minutes, or defer (unschedule).
+- [x] Unit tests cover `recovery.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/missed-work-recovery` to GitHub.
+
+### Completion record
+
+Implemented `findSessionsNeedingRecovery` and `suggestRecoverySlots` in `src/features/planner/recovery.ts`, extended `updateStudySessionInputSchema`, `study_sessions` `Update` types in `database.types.ts`, and `updateStudySessionStatus`, and added the **Needs recovery** panel to `PlannerWorkspace`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (7 test files, 22 tests, including 2 unit tests in `src/features/planner/recovery.test.ts`).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).

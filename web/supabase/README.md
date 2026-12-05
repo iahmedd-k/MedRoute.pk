@@ -12,6 +12,7 @@ Set these in ignored `web/.env.local` (or `web/.env`):
 - `SUPABASE_DB_CA_CERT`: optional local path to the trusted PEM root certificate.
 
 In the Supabase Auth URL configuration, allow the local app callback `http://localhost:3000/auth/callback` (and any other local origin you actually use). Hosted projects may require email confirmation; configure the email template to use its `{{ .ConfirmationURL }}` link and ensure the callback URL is allow-listed.
+For compatibility, the app also recognizes local aliases `SUPABASE_PROJECT_URL` and `SUPABASE_PUBLISH_EKY`. Only a publishable/anon key is promoted to the public client configuration; generic secret key variables are ignored.
 
 ## Database migrations and checks
 

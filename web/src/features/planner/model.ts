@@ -48,6 +48,8 @@ export const createStudySessionInputSchema = z.object({
 export const updateStudySessionInputSchema = z.object({
   status: studySessionStatusSchema,
   completedDurationMinutes: z.number().int().min(0).max(1440).optional(),
+  scheduledAtMs: unixMillisecondsSchema.nullable().optional(),
+  plannedDurationMinutes: z.number().int().min(1).max(1440).optional(),
 });
 
 export const studyPlanSchema = z.object({

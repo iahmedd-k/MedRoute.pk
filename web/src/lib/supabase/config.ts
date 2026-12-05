@@ -13,12 +13,23 @@ export type SupabasePublicConfiguration = {
 export function getSupabasePublicConfiguration(
   environment?: Record<string, string | undefined>,
 ): SupabasePublicConfiguration {
+  const resolvedEnvironment = environment
+    ? {
+        NEXT_PUBLIC_SUPABASE_URL:
+          environment.NEXT_PUBLIC_SUPABASE_URL || environment.SUPABASE_PROJECT_URL,
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
+          environment.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+          environment.SUPABASE_PUBLISH_EKY,
+      }
+    : {
+        NEXT_PUBLIC_SUPABASE_URL:
+          process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_PROJECT_URL,
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
+          process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+          process.env.SUPABASE_PUBLISH_EKY,
+      };
   const parsed = publicSupabaseEnvironmentSchema.safeParse(
-    environment ?? {
-      NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
-        process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-    },
+    resolvedEnvironment,
   );
   if (!parsed.success) {
     throw new Error(

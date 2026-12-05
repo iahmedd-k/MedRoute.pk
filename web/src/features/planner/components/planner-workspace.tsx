@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import type { AvailabilityBlock, StudySession } from "../model";
+import { findSessionsNeedingRecovery, suggestRecoverySlots } from "../recovery";
 import { evaluatePlanWorkload } from "../rules";
 
 interface PlannerWorkspaceProps {
@@ -71,9 +72,14 @@ export function PlannerWorkspace({
   // Session update state
   const [updatingSessionId, setUpdatingSessionId] = useState<string | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
+  const [nowMs] = useState(() => Date.now());
 
   const summary = useMemo(
     () => evaluatePlanWorkload(blocks, sessions),
+    [blocks, sessions],
+  );
+  const recoveryItems = useMemo(
+    () => findSessionsNeedingRecovery(blocks, sessions),
     [blocks, sessions],
   );
 
@@ -152,14 +158,21 @@ export function PlannerWorkspace({
     }
   }
 
-  async function handleStatusChange(sessionId: string, status: StudySession["status"]) {
+  async function handleStatusChange(
+    sessionId: string,
+    patch: {
+      status: StudySession["status"];
+      scheduledAtMs?: number | null;
+      plannedDurationMinutes?: number;
+    },
+  ) {
     setUpdateError(null);
     setUpdatingSessionId(sessionId);
     try {
       const response = await fetch(`/api/planner/sessions/${sessionId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify(patch),
       });
       const payload = (await response.json()) as { session?: StudySession; error?: string };
       if (!response.ok || !payload.session) {
@@ -219,6 +232,90 @@ export function PlannerWorkspace({
             ))}
           </ul>
         </aside>
+      )}
+
+      {/* Missed-work & conflict recovery panel */}
+      {recoveryItems.length > 0 && (
+        <section
+          aria-label="Sessions needing recovery"
+          className="rounded-2xl border border-teal-200 bg-teal-50/60 p-5"
+        >
+          <h3 className="text-base font-semibold text-slate-950">
+            Needs recovery ({recoveryItems.length})
+          </h3>
+          <p className="mt-1 text-xs text-slate-600">
+            Missed, partial, or shift-conflicted sessions are never deleted. Move them to an open
+            study slot or defer them until you are ready.
+          </p>
+          <ul className="mt-4 space-y-3">
+            {recoveryItems.map((item) => {
+              const slots = suggestRecoverySlots(
+                blocks,
+                sessions,
+                item.remainingMinutes,
+                nowMs,
+                8,
+                2,
+              );
+              const isBusy = updatingSessionId === item.session.id;
+              return (
+                <li
+                  key={item.session.id}
+                  className="rounded-xl border border-teal-100 bg-white p-3.5 text-sm"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="font-medium text-slate-900">{item.session.title}</p>
+                      <p className="text-xs text-slate-600">
+                        {item.reasonLabel} · {item.remainingMinutes} min needed
+                      </p>
+                    </div>
+                    {item.session.status !== "deferred" && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          handleStatusChange(item.session.id, {
+                            status: "deferred",
+                            scheduledAtMs: null,
+                          })
+                        }
+                        className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        Defer
+                      </button>
+                    )}
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    {slots.length === 0 ? (
+                      <span className="text-xs text-slate-500">
+                        Add a future study availability block to see open recovery slots.
+                      </span>
+                    ) : (
+                      slots.map((slot) => (
+                        <button
+                          key={`${item.session.id}-${slot.startsAtMs}`}
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            handleStatusChange(item.session.id, {
+                              status: "planned",
+                              scheduledAtMs: slot.startsAtMs,
+                              plannedDurationMinutes: item.remainingMinutes,
+                            })
+                          }
+                          className="rounded-lg bg-teal-800 px-2.5 py-1 text-xs font-medium text-white hover:bg-teal-900 disabled:opacity-50"
+                        >
+                          Move to {slot.blockTitle} ({formatDateTime(slot.startsAtMs)})
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
       {/* Forms grid */}
@@ -416,7 +513,9 @@ export function PlannerWorkspace({
                     value={session.status}
                     disabled={updatingSessionId === session.id}
                     onChange={(e) =>
-                      handleStatusChange(session.id, e.target.value as StudySession["status"])
+                      handleStatusChange(session.id, {
+                        status: e.target.value as StudySession["status"],
+                      })
                     }
                     className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800"
                   >
