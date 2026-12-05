@@ -70,6 +70,12 @@ async function AuthenticatedDashboard() {
             >
               Today Focus
             </Link>
+            <Link
+              href="/progress"
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Progress
+            </Link>
             <SignOutButton />
           </div>
         </header>

@@ -320,3 +320,29 @@ Validation run from `web/`:
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (10 test files, 28 tests, including 3 unit tests in `src/features/planner/recurrence.test.ts`).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Planner MVP — Topic coverage and progress summaries
+
+**Status:** Complete.  
+**Scope:** Add a dedicated `/progress` route and `src/features/progress/` module with pure domain aggregation (`model.ts`), server-only Supabase data loading (`server/repository.ts`), and `ProgressOverview` UI showing completion percentage, planned vs. completed minutes, session status breakdown, overdue/upcoming counts, and shift/rest-aware study-day consistency. Keeps exam-level topic hierarchies (Phase 4) out of this pass.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript `computePlanProgress` in `src/features/progress/model.ts` computes completion rate, status breakdown, planned/completed minutes, overdue vs. upcoming counts, and active study-day consistency without penalizing `shift`/`rest` days.
+- [x] Server-only `getActivePlanProgress` in `src/features/progress/server/repository.ts` loads the authenticated user's active plan, blocks, and sessions cleanly.
+- [x] `/progress` renders `ProgressOverview` for authenticated users with an active plan and redirects unauthenticated/non-onboarded users appropriately.
+- [x] `/dashboard` and `/today` link to `/progress`.
+- [x] Unit tests cover `model.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/progress-summaries` to GitHub.
+
+### Completion record
+
+Implemented `computePlanProgress` in `src/features/progress/model.ts`, server-only `getActivePlanProgress` in `src/features/progress/server/repository.ts`, `ProgressOverview` UI, and `/progress` route linked from `/dashboard` and `/today`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (11 test files, 29 tests, including `src/features/progress/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
