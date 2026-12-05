@@ -365,3 +365,39 @@ export async function updateStudySessionStatus(
   }
   return mapStudySession(data);
 }
+
+export async function createStudySessionsBatch(
+  supabase: PlannerClient,
+  ownerUserId: string,
+  planId: string,
+  inputs: readonly CreateStudySessionInput[],
+): Promise<StudySession[]> {
+  const validPlanId = planIdSchema.parse(planId);
+  await requireActivePlan(supabase, ownerUserId, validPlanId);
+  if (inputs.length === 0) {
+    return [];
+  }
+
+  const parsed = inputs.map((item) => createStudySessionInputSchema.parse(item));
+  const now = Date.now();
+  const rowsToInsert = parsed.map((value) => ({
+    plan_id: validPlanId,
+    title: value.title,
+    status: "planned",
+    scheduled_at_ms: value.scheduledAtMs ?? null,
+    planned_duration_minutes: value.plannedDurationMinutes,
+    completed_duration_minutes: 0,
+    created_at_ms: now,
+    updated_at_ms: now,
+  }));
+
+  const { data, error } = await supabase
+    .from("study_sessions")
+    .insert(rowsToInsert)
+    .select("*");
+
+  if (error) {
+    throwDatabaseError("create generated study sessions", error.message);
+  }
+  return data.map(mapStudySession);
+}

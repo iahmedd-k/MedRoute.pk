@@ -91,6 +91,7 @@ async function AuthenticatedDashboard() {
         </article>
         <PlannerWorkspace
           planId={onboarding.activePlan.id}
+          targetDate={onboarding.activePlan.targetDate}
           initialBlocks={blocks}
           initialSessions={sessions}
         />

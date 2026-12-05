@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import type { AvailabilityBlock, StudySession } from "../model";
+import type { GeneratedPlanPreview } from "../generator";
 import {
   SHIFT_PRESETS,
   type RepeatCadence,
@@ -12,6 +13,7 @@ import { evaluatePlanWorkload } from "../rules";
 
 interface PlannerWorkspaceProps {
   planId: string;
+  targetDate?: string | null;
   initialBlocks: AvailabilityBlock[];
   initialSessions: StudySession[];
 }
@@ -53,6 +55,7 @@ function defaultDateTimeLocal(offsetHours: number): string {
 
 export function PlannerWorkspace({
   planId,
+  targetDate = null,
   initialBlocks,
   initialSessions,
 }: PlannerWorkspaceProps) {
@@ -88,6 +91,13 @@ export function PlannerWorkspace({
   const [updatingSessionId, setUpdatingSessionId] = useState<string | null>(null);
   const [updateError, setUpdateError] = useState<string | null>(null);
   const [nowMs] = useState(() => Date.now());
+
+  // Auto-plan generator state
+  const [topicsText, setTopicsText] = useState("");
+  const [defaultTopicMinutes, setDefaultTopicMinutes] = useState("60");
+  const [genPreview, setGenPreview] = useState<GeneratedPlanPreview | null>(null);
+  const [genError, setGenError] = useState<string | null>(null);
+  const [genBusy, setGenBusy] = useState(false);
 
   const summary = useMemo(
     () => evaluatePlanWorkload(blocks, sessions),
@@ -253,6 +263,55 @@ export function PlannerWorkspace({
       setUpdateError("Network error while updating study session.");
     } finally {
       setUpdatingSessionId(null);
+    }
+  }
+
+  async function handleGeneratePlan(previewOnly: boolean) {
+    setGenError(null);
+    const dur = Number.parseInt(defaultTopicMinutes, 10) || 60;
+    const topics = topicsText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((title) => ({ title, durationMinutes: dur }));
+
+    if (topics.length === 0) {
+      setGenError("Enter at least one topic (one per line).");
+      return;
+    }
+
+    setGenBusy(true);
+    try {
+      const response = await fetch("/api/planner/sessions/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          planId,
+          topics,
+          targetDate,
+          previewOnly,
+        }),
+      });
+      const payload = (await response.json()) as {
+        preview?: GeneratedPlanPreview;
+        sessions?: StudySession[];
+        error?: string;
+      };
+      if (!response.ok || !payload.preview) {
+        setGenError(payload.error ?? "Could not generate study sessions.");
+        return;
+      }
+      if (previewOnly) {
+        setGenPreview(payload.preview);
+      } else {
+        setSessions((prev) => [...prev, ...(payload.sessions ?? [])]);
+        setGenPreview(null);
+        setTopicsText("");
+      }
+    } catch {
+      setGenError("Network error while generating study plan.");
+    } finally {
+      setGenBusy(false);
     }
   }
 
@@ -657,6 +716,91 @@ export function PlannerWorkspace({
           </button>
         </form>
       </div>
+
+      {/* Auto-generate study sessions */}
+      <section className="rounded-2xl border border-slate-200 p-5 space-y-4">
+        <div>
+          <h3 className="text-base font-semibold text-slate-950">
+            Generate study sessions into open slots
+          </h3>
+          <p className="mt-1 text-xs text-slate-600">
+            Enter topics (one per line). Preview placement inside your study availability before
+            saving.
+          </p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div className="sm:col-span-2">
+            <label htmlFor="gen-topics" className="block text-xs font-medium text-slate-700">
+              Topics (one per line)
+            </label>
+            <textarea
+              id="gen-topics"
+              rows={3}
+              value={topicsText}
+              onChange={(e) => setTopicsText(e.target.value)}
+              placeholder={"Upper limb anatomy\nRenal physiology\nCell injury pathology"}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            />
+          </div>
+          <div>
+            <label htmlFor="gen-dur" className="block text-xs font-medium text-slate-700">
+              Minutes per topic
+            </label>
+            <input
+              id="gen-dur"
+              type="number"
+              min={15}
+              max={480}
+              value={defaultTopicMinutes}
+              onChange={(e) => setDefaultTopicMinutes(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            />
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                disabled={genBusy}
+                onClick={() => handleGeneratePlan(true)}
+                className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Preview
+              </button>
+              <button
+                type="button"
+                disabled={genBusy}
+                onClick={() => handleGeneratePlan(false)}
+                className="flex-1 rounded-lg bg-teal-800 px-3 py-2 text-xs font-medium text-white hover:bg-teal-900 disabled:opacity-50"
+              >
+                Apply
+              </button>
+            </div>
+          </div>
+        </div>
+        {genError && <p className="text-xs font-medium text-rose-700">{genError}</p>}
+        {genPreview && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-2">
+            <p className="font-semibold text-slate-900">
+              Preview: {genPreview.plannedSessions.length} session(s) placed
+              {genPreview.unscheduledTopics.length > 0
+                ? `, ${genPreview.unscheduledTopics.length} unscheduled`
+                : ""}
+            </p>
+            {genPreview.warnings.map((w, idx) => (
+              <p key={idx} className="text-amber-800">
+                {w}
+              </p>
+            ))}
+            {genPreview.plannedSessions.length > 0 && (
+              <ul className="space-y-1 text-slate-700">
+                {genPreview.plannedSessions.map((s, idx) => (
+                  <li key={`${s.title}-${idx}`}>
+                    {s.title} — {formatDateTime(s.scheduledAtMs ?? null)} ({s.plannedDurationMinutes} min)
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
 
       {/* Lists */}
       <div className="grid gap-6 md:grid-cols-2">

@@ -346,3 +346,29 @@ Validation run from `web/`:
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (11 test files, 29 tests, including `src/features/progress/model.test.ts`).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Planner MVP — Automatic study session generation
+
+**Status:** Complete.  
+**Scope:** Add non-destructive automatic study-session generation from user-entered topics into free `study` availability blocks up to `targetDate`, respecting `shift`/`class`/`rest`/`busy` blocks and the 8h post-shift recovery window. Includes pure generator logic (`src/features/planner/generator.ts`), server-only batch persistence (`createStudySessionsBatch` in `server/repository.ts`), `POST /api/planner/sessions/generate` (with `previewOnly` support), and preview/apply controls in `PlannerWorkspace`.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript `generateStudySessionPlan` in `src/features/planner/generator.ts` places topics into free `study` slots, respects `targetDate` and 8h post-shift recovery, never overwrites existing sessions, and returns non-blocking warnings for unscheduled topics.
+- [x] `createStudySessionsBatch` in `src/features/planner/server/repository.ts` persists generated sessions for the authenticated user's active plan.
+- [x] `POST /api/planner/sessions/generate` validates origin, JSON, auth, and Zod schemas, supporting `previewOnly` and persistence modes.
+- [x] `PlannerWorkspace` lets users enter topics, preview generated sessions and workload warnings, and apply them to their plan.
+- [x] Unit tests cover `generator.ts` (shift/post-call avoidance, targetDate cutoff, insufficient capacity warning), and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/auto-plan-generator` to GitHub.
+
+### Completion record
+
+Implemented `generateStudySessionPlan` in `src/features/planner/generator.ts`, `createStudySessionsBatch` in `src/features/planner/server/repository.ts`, `POST /api/planner/sessions/generate`, and the Preview/Apply topic generator UI in `PlannerWorkspace`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (12 test files, 31 tests, including `src/features/planner/generator.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
