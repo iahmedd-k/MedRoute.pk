@@ -7,6 +7,7 @@ import { getAuthenticatedUser } from "@/features/auth/server/session";
 import { getOnboardingDashboard } from "@/features/onboarding/server/repository";
 import { LibraryWorkspace } from "@/features/library/components/library-workspace";
 import { listLibraryItems } from "@/features/library/server/repository";
+import { StudyAiPanel } from "@/features/study-ai/components/study-ai-panel";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export default function LibraryPage() {
@@ -66,6 +67,9 @@ async function AuthenticatedLibrary() {
           planId={onboarding.activePlan?.id ?? null}
           initialItems={items}
         />
+        <div className="mt-8 border-t border-slate-100 pt-8">
+          <StudyAiPanel />
+        </div>
       </section>
     </main>
   );

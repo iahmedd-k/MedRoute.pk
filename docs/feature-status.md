@@ -697,3 +697,29 @@ Validation run from `web/`:
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (20 test files, 46 tests, including `src/features/merit/model.test.ts`).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Connected Study Tools — Selected-context Study AI
+
+**Status:** Complete.  
+**Scope:** Add online-only, user-selected-context Study AI (`explain`, `summarize`, `quiz_me`, `convert_to_plan`) bounded to a max 4,000-character excerpt (`src/features/study-ai/model.ts`), server-only Gemini API adapter (`src/features/study-ai/server/provider.ts`), authenticated `POST /api/study-ai`, and an interactive Study AI panel on `/library`.
+
+### Acceptance criteria
+
+- [x] Pure `studyAiRequestSchema` and `buildStudyAiPrompt` in `src/features/study-ai/model.ts` enforce bounded excerpts (1–4,000 chars) and study-only (non-clinical) system instructions.
+- [x] Server-only `src/features/study-ai/server/provider.ts` (`import "server-only"`) reads `GEMINI_API_KEY` strictly on the server and returns an actionable error if unconfigured.
+- [x] `POST /api/study-ai` enforces origin, JSON, auth, and Zod validation.
+- [x] `LibraryWorkspace` on `/library` lets users select a note/excerpt and run `Explain`, `Summarize`, `Quiz me`, or `Convert to plan`.
+- [x] Unit tests cover `study-ai/model.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/study-ai` to GitHub.
+
+### Completion record
+
+Implemented `studyAiRequestSchema` and `buildStudyAiPrompt` in `src/features/study-ai/model.ts`, server-only `runSelectedContextStudyAi` in `src/features/study-ai/server/provider.ts`, `POST /api/study-ai`, and `StudyAiPanel` on `/library`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (21 test files, 48 tests, including `src/features/study-ai/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
