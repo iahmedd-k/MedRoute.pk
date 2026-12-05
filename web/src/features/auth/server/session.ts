@@ -9,6 +9,9 @@ export async function getAuthenticatedUser(
 ): Promise<User | null> {
   const { data, error } = await supabase.auth.getUser();
   if (error) {
+    if (error.name === "AuthSessionMissingError") {
+      return null;
+    }
     throw new Error(`Could not verify the Supabase session: ${error.message}`);
   }
   return data.user;

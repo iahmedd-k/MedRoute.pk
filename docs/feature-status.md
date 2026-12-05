@@ -243,3 +243,29 @@ Validation run from `web/`:
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (7 test files, 22 tests, including 2 unit tests in `src/features/planner/recovery.test.ts`).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Planner MVP — Today focus view and session timer
+
+**Status:** Complete.  
+**Scope:** Add a dedicated `/today` route and `TodayFocusPanel` showing the user's next study session, active workload/recovery heads-up, today's completion summary, and a start/pause/resume focus timer that records completed or partial study minutes via `PATCH /api/planner/sessions/[id]`. Keeps streaks, energy check-ins, and AI/notes out of this pass.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript helpers in `src/features/planner/today.ts` select the next focus session (`planned`/`partial`, prioritizing earliest scheduled) and compute today's completed/planned session summary.
+- [x] `/today` server route authenticates the user, loads active plan blocks and sessions, and renders `TodayFocusPanel`.
+- [x] `TodayFocusPanel` provides Start, Pause/Resume, Complete, and Save Partial Minutes controls backed by `PATCH /api/planner/sessions/[id]`.
+- [x] `/dashboard` includes a link to `/today` (and `/today` links back to `/dashboard`).
+- [x] Unit tests cover `today.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/today-focus-view` to GitHub.
+
+### Completion record
+
+Implemented `selectNextFocusSession` and `computeTodayProgress` in `src/features/planner/today.ts`, added `TodayFocusPanel` and the `/today` route, and linked `/today` from `/dashboard`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (9 test files, 25 tests, including 2 unit tests in `src/features/planner/today.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).

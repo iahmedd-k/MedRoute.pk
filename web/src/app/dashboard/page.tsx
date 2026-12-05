@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -62,7 +63,15 @@ async function AuthenticatedDashboard() {
             </h1>
             <p className="mt-2 text-slate-600">Signed in as {user.email}</p>
           </div>
-          <SignOutButton />
+          <div className="flex items-center gap-3">
+            <Link
+              href="/today"
+              className="rounded-lg bg-teal-800 px-3 py-2 text-sm font-medium text-white hover:bg-teal-900"
+            >
+              Today Focus
+            </Link>
+            <SignOutButton />
+          </div>
         </header>
         <article className="mt-10 rounded-2xl border border-slate-200 p-6">
           <p className="text-sm font-medium text-slate-500">Your active study plan</p>
