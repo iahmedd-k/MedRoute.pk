@@ -118,6 +118,216 @@ export type Database = {
           updated_at_ms?: number;
         }
       >;
+      sources: TableDefinition<
+        {
+          id: string;
+          slug: string;
+          authority_name: string;
+          domain: string;
+          source_type: string;
+          base_url: string;
+          publication_status: string;
+          reviewed_by: string | null;
+          reviewed_at_ms: number | null;
+          created_at_ms: number;
+          updated_at_ms: number;
+        },
+        {
+          id?: string;
+          slug: string;
+          authority_name: string;
+          domain: string;
+          source_type: string;
+          base_url: string;
+          publication_status?: string;
+          reviewed_by?: string | null;
+          reviewed_at_ms?: number | null;
+          created_at_ms: number;
+          updated_at_ms: number;
+        },
+        {
+          authority_name?: string;
+          publication_status?: string;
+          reviewed_by?: string | null;
+          reviewed_at_ms?: number | null;
+          updated_at_ms?: number;
+        }
+      >;
+      exams: TableDefinition<
+        {
+          id: string;
+          code: string;
+          title: string;
+          category: string;
+          level: string;
+          summary: string;
+          source_id: string;
+          source_url: string;
+          source_type: string;
+          publication_status: string;
+          version: string;
+          effective_date: string | null;
+          reviewed_by: string | null;
+          reviewed_at_ms: number | null;
+          created_at_ms: number;
+          updated_at_ms: number;
+        },
+        {
+          id?: string;
+          code: string;
+          title: string;
+          category: string;
+          level: string;
+          summary: string;
+          source_id: string;
+          source_url: string;
+          source_type: string;
+          publication_status?: string;
+          version: string;
+          effective_date?: string | null;
+          reviewed_by?: string | null;
+          reviewed_at_ms?: number | null;
+          created_at_ms: number;
+          updated_at_ms: number;
+        },
+        {
+          title?: string;
+          summary?: string;
+          publication_status?: string;
+          version?: string;
+          effective_date?: string | null;
+          reviewed_by?: string | null;
+          reviewed_at_ms?: number | null;
+          updated_at_ms?: number;
+        }
+      >;
+      curriculum_versions: TableDefinition<
+        {
+          id: string;
+          exam_id: string;
+          version_label: string;
+          effective_intake: string | null;
+          source_id: string;
+          source_url: string;
+          publication_status: string;
+          reviewed_by: string | null;
+          reviewed_at_ms: number | null;
+          created_at_ms: number;
+          updated_at_ms: number;
+        },
+        {
+          id?: string;
+          exam_id: string;
+          version_label: string;
+          effective_intake?: string | null;
+          source_id: string;
+          source_url: string;
+          publication_status?: string;
+          reviewed_by?: string | null;
+          reviewed_at_ms?: number | null;
+          created_at_ms: number;
+          updated_at_ms: number;
+        },
+        {
+          publication_status?: string;
+          reviewed_by?: string | null;
+          reviewed_at_ms?: number | null;
+          updated_at_ms?: number;
+        }
+      >;
+      topics: TableDefinition<
+        {
+          id: string;
+          curriculum_version_id: string;
+          parent_topic_id: string | null;
+          topic_code: string;
+          title: string;
+          subject_name: string;
+          paper: string | null;
+          estimated_minutes: number | null;
+          is_high_yield: boolean;
+          source_type: string;
+          publication_status: string;
+          created_at_ms: number;
+          updated_at_ms: number;
+        },
+        {
+          id?: string;
+          curriculum_version_id: string;
+          parent_topic_id?: string | null;
+          topic_code: string;
+          title: string;
+          subject_name: string;
+          paper?: string | null;
+          estimated_minutes?: number | null;
+          is_high_yield?: boolean;
+          source_type: string;
+          publication_status?: string;
+          created_at_ms: number;
+          updated_at_ms: number;
+        },
+        {
+          title?: string;
+          estimated_minutes?: number | null;
+          is_high_yield?: boolean;
+          publication_status?: string;
+          updated_at_ms?: number;
+        }
+      >;
+      official_updates: TableDefinition<
+        {
+          id: string;
+          exam_id: string | null;
+          source_id: string;
+          title: string;
+          summary: string;
+          official_url: string;
+          published_date: string | null;
+          publication_status: string;
+          reviewed_by: string | null;
+          reviewed_at_ms: number | null;
+          created_at_ms: number;
+        },
+        {
+          id?: string;
+          exam_id?: string | null;
+          source_id: string;
+          title: string;
+          summary: string;
+          official_url: string;
+          published_date?: string | null;
+          publication_status?: string;
+          reviewed_by?: string | null;
+          reviewed_at_ms?: number | null;
+          created_at_ms: number;
+        },
+        {
+          publication_status?: string;
+          reviewed_by?: string | null;
+          reviewed_at_ms?: number | null;
+        }
+      >;
+      publication_reviews: TableDefinition<
+        {
+          id: string;
+          entity_type: string;
+          entity_id: string;
+          action: string;
+          reviewer_name: string;
+          notes: string | null;
+          created_at_ms: number;
+        },
+        {
+          id?: string;
+          entity_type: string;
+          entity_id: string;
+          action: string;
+          reviewer_name: string;
+          notes?: string | null;
+          created_at_ms: number;
+        },
+        Record<string, never>
+      >;
     };
     Views: Record<string, never>;
     Functions: {

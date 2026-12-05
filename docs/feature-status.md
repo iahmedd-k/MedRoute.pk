@@ -372,3 +372,30 @@ Validation run from `web/`:
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (12 test files, 31 tests, including `src/features/planner/generator.test.ts`).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Content Governance — Shared exam and source governance schema
+
+**Status:** Complete.  
+**Scope:** Add the versioned Supabase PostgreSQL schema and RLS policies for shared, admin-reviewed exam/pathway data (`sources`, `exams`, `curriculum_versions`, `topics`, `official_updates`, `publication_reviews`), plus typed Zod models (`src/features/explore/model.ts`) and server-only read queries (`src/features/explore/server/repository.ts`) that return only `published` records with full source provenance. Keeps admin import/publish endpoints (Feature 4) and public `/explore` UI (Feature 5) out of this pass.
+
+### Acceptance criteria
+
+- [x] Versioned migration `web/supabase/migrations/20260308000200_shared_exam_governance.sql` creates `sources`, `exams`, `curriculum_versions`, `topics`, `official_updates`, and `publication_reviews` with provenance, source-type (`official_primary`, `official_mirror`, `trusted_secondary`, `admin_curated`, `unverified`), version, and publication-status constraints.
+- [x] Row Level Security (RLS) allows `anon`/`authenticated` `SELECT` **only** on `published` rows (and never on `unverified` or `draft` rows, nor on `publication_reviews`); writes are restricted to service/admin roles.
+- [x] `web/src/types/database.types.ts` includes all 6 new tables.
+- [x] `web/src/features/explore/model.ts` and `web/src/features/explore/server/repository.ts` (`import "server-only"`) expose `listPublishedExams` and `getPublishedExamDetail` with unit tests.
+- [x] `npm run supabase:migrate`, `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/explore-schema` to GitHub.
+
+### Completion record
+
+Created and applied `web/supabase/migrations/20260308000200_shared_exam_governance.sql`, updated `web/src/types/database.types.ts`, and implemented `src/features/explore/model.ts`, `model.test.ts`, and server-only `src/features/explore/server/repository.ts`.
+
+Validation run from `web/`:
+
+- `node scripts/migrate-supabase.mjs` — applied 1 migration; second run confirmed `Supabase schema is already up to date.`
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (13 test files, 33 tests, including `src/features/explore/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
