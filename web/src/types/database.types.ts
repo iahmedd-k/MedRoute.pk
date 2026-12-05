@@ -362,6 +362,39 @@ export type Database = {
           updated_at_ms?: number;
         }
       >;
+      library_items: TableDefinition<
+        {
+          id: string;
+          owner_user_id: string;
+          plan_id: string | null;
+          item_type: string;
+          title: string;
+          subject_name: string | null;
+          content_text: string | null;
+          resource_url: string | null;
+          created_at_ms: number;
+          updated_at_ms: number;
+        },
+        {
+          id?: string;
+          owner_user_id: string;
+          plan_id?: string | null;
+          item_type: string;
+          title: string;
+          subject_name?: string | null;
+          content_text?: string | null;
+          resource_url?: string | null;
+          created_at_ms: number;
+          updated_at_ms: number;
+        },
+        {
+          title?: string;
+          subject_name?: string | null;
+          content_text?: string | null;
+          resource_url?: string | null;
+          updated_at_ms?: number;
+        }
+      >;
     };
     Views: Record<string, never>;
     Functions: {

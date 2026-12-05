@@ -555,3 +555,30 @@ Validation run from `web/`:
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (17 test files, 41 tests, including `src/features/alerts/model.test.ts`).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Connected Study Tools — Personal notes and resource library
+
+**Status:** Complete.  
+**Scope:** Add private, user-owned `library_items` (notes, personal books, links, and PDF references) with Supabase RLS, pure validation and filtering (`src/features/library/model.ts`), server-only repository (`src/features/library/server/repository.ts`), authenticated `/api/library` endpoints, and a `/library` workspace linked from `/dashboard`. Keeps binary file uploads/Drive OAuth and Study AI out of this pass.
+
+### Acceptance criteria
+
+- [x] Migration `web/supabase/migrations/20260308000400_study_library.sql` creates `library_items` with owner-scoped RLS (`SELECT`, `INSERT`, `UPDATE`, `DELETE`) and updates `database.types.ts`.
+- [x] Pure schemas and `filterLibraryItems` in `src/features/library/model.ts` validate `note`/`book`/`link`/`pdf_ref` items and filter by search query and type.
+- [x] Server-only `src/features/library/server/repository.ts` and `/api/library` + `/api/library/[id]` enforce owner scoping, origin/JSON checks, and Zod validation.
+- [x] `/library` renders `LibraryWorkspace` and is linked from `/dashboard`.
+- [x] `npm run supabase:migrate`, `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/study-library` to GitHub.
+
+### Completion record
+
+Implemented `20260308000400_study_library.sql`, `src/features/library/model.ts` + `model.test.ts`, server-only `src/features/library/server/repository.ts`, `/api/library` + `/api/library/[id]`, `LibraryWorkspace`, and `/library`.
+
+Validation run from `web/`:
+
+- `node scripts/migrate-supabase.mjs` — applied 1 migration; rerun confirmed `Supabase schema is already up to date.`
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (18 test files, 43 tests, including `src/features/library/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).

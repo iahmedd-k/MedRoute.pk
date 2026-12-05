@@ -83,6 +83,12 @@ async function AuthenticatedDashboard() {
               Alerts
             </Link>
             <Link
+              href="/library"
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Library
+            </Link>
+            <Link
               href="/explore"
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
