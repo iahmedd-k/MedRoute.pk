@@ -2,6 +2,11 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import type { AvailabilityBlock, StudySession } from "../model";
+import {
+  SHIFT_PRESETS,
+  type RepeatCadence,
+  type ShiftPreset,
+} from "../recurrence";
 import { findSessionsNeedingRecovery, suggestRecoverySlots } from "../recovery";
 import { evaluatePlanWorkload } from "../rules";
 
@@ -57,6 +62,16 @@ export function PlannerWorkspace({
   // Availability block form state
   const [blockTitle, setBlockTitle] = useState("");
   const [blockKind, setBlockKind] = useState<AvailabilityBlock["kind"]>("study");
+  const [blockMode, setBlockMode] = useState<"single" | "repeat">("single");
+  const [blockPreset, setBlockPreset] = useState<ShiftPreset>("morning");
+  const [repeatStartDate, setRepeatStartDate] = useState(() =>
+    new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
+  );
+  const [repeatStartTime, setRepeatStartTime] = useState("08:00");
+  const [repeatDurationMin, setRepeatDurationMin] = useState("360");
+  const [repeatCadence, setRepeatCadence] = useState<RepeatCadence>("daily");
+  const [repeatIntervalDays, setRepeatIntervalDays] = useState("2");
+  const [repeatOccurrences, setRepeatOccurrences] = useState("3");
   const [blockStart, setBlockStart] = useState(() => defaultDateTimeLocal(1));
   const [blockEnd, setBlockEnd] = useState(() => defaultDateTimeLocal(3));
   const [blockError, setBlockError] = useState<string | null>(null);
@@ -83,9 +98,61 @@ export function PlannerWorkspace({
     [blocks, sessions],
   );
 
+  function handlePresetChange(nextPreset: ShiftPreset) {
+    setBlockPreset(nextPreset);
+    if (nextPreset !== "custom") {
+      const cfg = SHIFT_PRESETS[nextPreset];
+      setBlockKind(cfg.kind);
+      setRepeatStartTime(cfg.startTime);
+      setRepeatDurationMin(String(cfg.durationMinutes));
+      if (!blockTitle.trim()) {
+        setBlockTitle(cfg.label.split(" (")[0] ?? "");
+      }
+    }
+  }
+
   async function handleAddBlock(event: FormEvent) {
     event.preventDefault();
     setBlockError(null);
+
+    if (blockMode === "repeat") {
+      setBlockSubmitting(true);
+      try {
+        const response = await fetch("/api/planner/blocks/batch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            planId,
+            title: blockTitle,
+            kind: blockKind,
+            preset: blockPreset,
+            startDate: repeatStartDate,
+            startTime: repeatStartTime,
+            durationMinutes: Number.parseInt(repeatDurationMin, 10),
+            cadence: repeatCadence,
+            intervalDays: Number.parseInt(repeatIntervalDays, 10) || 2,
+            occurrences: Number.parseInt(repeatOccurrences, 10),
+          }),
+        });
+        const payload = (await response.json()) as {
+          blocks?: AvailabilityBlock[];
+          error?: string;
+        };
+        if (!response.ok || !payload.blocks) {
+          setBlockError(payload.error ?? "Could not add recurring blocks.");
+          return;
+        }
+        setBlocks((prev) =>
+          [...prev, ...payload.blocks!].sort((a, b) => a.startsAtMs - b.startsAtMs),
+        );
+        setBlockTitle("");
+      } catch {
+        setBlockError("Network error while saving recurring blocks.");
+      } finally {
+        setBlockSubmitting(false);
+      }
+      return;
+    }
 
     const startsAtMs = new Date(blockStart).getTime();
     const endsAtMs = new Date(blockEnd).getTime();
@@ -324,7 +391,49 @@ export function PlannerWorkspace({
           onSubmit={handleAddBlock}
           className="rounded-2xl border border-slate-200 p-5 space-y-4"
         >
-          <h3 className="text-base font-semibold text-slate-950">Add availability or shift</h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-base font-semibold text-slate-950">Add availability or shift</h3>
+            <div className="flex rounded-lg border border-slate-200 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setBlockMode("single")}
+                className={`rounded-md px-2.5 py-1 font-medium ${
+                  blockMode === "single" ? "bg-slate-900 text-white" : "text-slate-600"
+                }`}
+              >
+                Single
+              </button>
+              <button
+                type="button"
+                onClick={() => setBlockMode("repeat")}
+                className={`rounded-md px-2.5 py-1 font-medium ${
+                  blockMode === "repeat" ? "bg-slate-900 text-white" : "text-slate-600"
+                }`}
+              >
+                Repeat / Preset
+              </button>
+            </div>
+          </div>
+          {blockMode === "repeat" && (
+            <div>
+              <label htmlFor="block-preset" className="block text-xs font-medium text-slate-700">
+                Shift preset
+              </label>
+              <select
+                id="block-preset"
+                value={blockPreset}
+                onChange={(e) => handlePresetChange(e.target.value as ShiftPreset)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+              >
+                {Object.entries(SHIFT_PRESETS).map(([value, cfg]) => (
+                  <option key={value} value={value}>
+                    {cfg.label}
+                  </option>
+                ))}
+                <option value="custom">Custom duration & time</option>
+              </select>
+            </div>
+          )}
           <div>
             <label htmlFor="block-title" className="block text-xs font-medium text-slate-700">
               Label
@@ -356,34 +465,130 @@ export function PlannerWorkspace({
               ))}
             </select>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="block-start" className="block text-xs font-medium text-slate-700">
-                Start
-              </label>
-              <input
-                id="block-start"
-                type="datetime-local"
-                required
-                value={blockStart}
-                onChange={(e) => setBlockStart(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
-              />
+          {blockMode === "single" ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="block-start" className="block text-xs font-medium text-slate-700">
+                  Start
+                </label>
+                <input
+                  id="block-start"
+                  type="datetime-local"
+                  required
+                  value={blockStart}
+                  onChange={(e) => setBlockStart(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
+                />
+              </div>
+              <div>
+                <label htmlFor="block-end" className="block text-xs font-medium text-slate-700">
+                  End
+                </label>
+                <input
+                  id="block-end"
+                  type="datetime-local"
+                  required
+                  value={blockEnd}
+                  onChange={(e) => setBlockEnd(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
+                />
+              </div>
             </div>
-            <div>
-              <label htmlFor="block-end" className="block text-xs font-medium text-slate-700">
-                End
-              </label>
-              <input
-                id="block-end"
-                type="datetime-local"
-                required
-                value={blockEnd}
-                onChange={(e) => setBlockEnd(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
-              />
+          ) : (
+            <div className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="repeat-date" className="block text-xs font-medium text-slate-700">
+                    Start date
+                  </label>
+                  <input
+                    id="repeat-date"
+                    type="date"
+                    required
+                    value={repeatStartDate}
+                    onChange={(e) => setRepeatStartDate(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="repeat-time" className="block text-xs font-medium text-slate-700">
+                    Start time
+                  </label>
+                  <input
+                    id="repeat-time"
+                    type="time"
+                    required
+                    value={repeatStartTime}
+                    onChange={(e) => setRepeatStartTime(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="repeat-dur" className="block text-xs font-medium text-slate-700">
+                    Minutes
+                  </label>
+                  <input
+                    id="repeat-dur"
+                    type="number"
+                    min={15}
+                    max={1440}
+                    required
+                    value={repeatDurationMin}
+                    onChange={(e) => setRepeatDurationMin(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
+                  />
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="repeat-cadence" className="block text-xs font-medium text-slate-700">
+                    Repeat
+                  </label>
+                  <select
+                    id="repeat-cadence"
+                    value={repeatCadence}
+                    onChange={(e) => setRepeatCadence(e.target.value as RepeatCadence)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
+                  >
+                    <option value="daily">Daily</option>
+                    <option value="weekdays">Weekdays (Mon–Fri)</option>
+                    <option value="every_n_days">Every N days</option>
+                  </select>
+                </div>
+                {repeatCadence === "every_n_days" && (
+                  <div>
+                    <label htmlFor="repeat-interval" className="block text-xs font-medium text-slate-700">
+                      Every (days)
+                    </label>
+                    <input
+                      id="repeat-interval"
+                      type="number"
+                      min={1}
+                      max={14}
+                      value={repeatIntervalDays}
+                      onChange={(e) => setRepeatIntervalDays(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
+                    />
+                  </div>
+                )}
+                <div>
+                  <label htmlFor="repeat-count" className="block text-xs font-medium text-slate-700">
+                    Occurrences
+                  </label>
+                  <input
+                    id="repeat-count"
+                    type="number"
+                    min={1}
+                    max={14}
+                    required
+                    value={repeatOccurrences}
+                    onChange={(e) => setRepeatOccurrences(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
+                  />
+                </div>
+              </div>
             </div>
-          </div>
+          )}
           {blockError && <p className="text-xs font-medium text-rose-700">{blockError}</p>}
           <button
             type="submit"

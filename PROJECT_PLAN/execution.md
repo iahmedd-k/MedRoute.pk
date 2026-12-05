@@ -1,6 +1,6 @@
 # MedicalTrack Web App — Execution Plan
 
-**Status:** Active execution plan. The `web/` scaffold is established; Supabase Auth/PostgreSQL migration code and database RLS are implemented, with local app URL/key configuration and browser verification still pending. Product features remain gated one at a time.  
+**Status:** Active execution plan. The `web/` scaffold and Supabase Auth/PostgreSQL migration are implemented; database checks and local app configuration pass. The protected-route browser check passes, while the full signup/email-confirmation journey awaits an approved test account. Product features remain gated one at a time.  
 **Domain:** `https://medicaltrack.me`  
 **Product basis:** `PROJECT_PLAN/MedicalTrack-PK-Final-Execution-Document.md` and `PROJECT_PLAN/MedRoute-PK-Data-Inventory.xlsx`.  
 **Initial product:** A responsive, shift-aware study planner. MedicalTrack is an education and planning product, not a source of clinical advice or final exam-eligibility decisions.
@@ -108,7 +108,7 @@ These are starting concepts, not a final migration. Confirm field definitions an
 - [x] Collect only the minimum onboarding information needed to build a plan; allow uncertainty and defer optional profile details.
 - [x] Let a user choose or create a plan without requiring unreviewed shared curriculum data.
 
-**Status:** Supabase implementation and database checks are in progress. Existing email/password UI uses Supabase Auth; browser verification is pending local app URL and publishable key configuration. Prior local accounts are not migrated.
+**Status:** Supabase implementation, database checks, local configuration, and unauthenticated protected-route browser check pass. Full signup/email-confirmation and authenticated onboarding/dashboard/sign-out verification awaits an approved test account. Prior local accounts are not migrated.
 
 **Done when:** account and onboarding journeys work on desktop and mobile, and unauthenticated access is handled consistently.
 
@@ -144,7 +144,7 @@ These are starting concepts, not a final migration. Confirm field definitions an
 
 **Done when:** launch gates in the product execution document pass and operational ownership exists for content reviews, backups, and support.
 
-**Supabase migration progress:** The target schema was inventoried read-only; only existing `chunks` and `documents` tables were present. The versioned migration applied successfully and is idempotent. Live integration checks passed for two distinct user identities, anonymous denial, child-record ownership, and atomic onboarding rollback. Lint, type-check, unit tests, and production build pass. The local environment lacks `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, so browser auth verification remains blocked until those are configured locally.
+**Supabase migration progress:** The target schema was inventoried read-only; only existing `chunks` and `documents` tables were present. The versioned migration applied successfully and is idempotent. Live integration checks passed for two distinct user identities, anonymous denial, child-record ownership, and atomic onboarding rollback. Lint, type-check, all unit tests, production build, and the PostgreSQL connection check pass. Safe aliases in the ignored local environment validate correctly. Browser verification confirms `/dashboard` redirects to `/sign-in` when no session exists, and the sign-up form renders. The full account journey remains pending an approved test account because signup may create a persistent user and send a confirmation email.
 
 ### Later releases — only after the MVP
 
@@ -166,7 +166,7 @@ These are starting concepts, not a final migration. Confirm field definitions an
 ## 7. Immediate next actions
 
 1. Confirm this scope and choose the first target route; the existing product brief makes the planner the first release and FCPS Part-I the first detailed pathway, but its official topic hierarchy still needs source access and review.
-2. Complete local Supabase app-key configuration and browser verification for the current migration feature before starting another feature.
+2. Complete the authenticated Supabase signup/email-confirmation/onboarding/dashboard/sign-out browser verification for the current migration feature before starting another feature.
 3. Keep planner data in Supabase and enforce RLS; existing local SQLite files remain untouched and no old accounts/data were migrated.
 4. Start the spreadsheet-to-database mapping as a controlled, reviewable import task—not a bulk copy of the workbook or scraped corpus.
 5. Add export/deletion and pass remaining privacy and launch gates before production use.

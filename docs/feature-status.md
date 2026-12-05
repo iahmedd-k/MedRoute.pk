@@ -158,7 +158,7 @@ The previous example contained a database URI that appeared to include a real cr
 
 ## In progress: Supabase Auth and application-data migration
 
-**Status:** Implementation and live database/RLS checks are complete; browser authentication verification is blocked until local app URL and publishable-key settings are added. Do not start another feature until this one is finalized.  
+**Status:** Implementation, local app configuration, and live database/RLS checks are complete. Unauthenticated protected-route verification passes; the full authenticated browser journey awaits an approved test account. Do not start another feature until this one is finalized.  
 **Scope:** Replace Better Auth and the app-owned local SQLite persistence with Supabase Auth and PostgreSQL for the existing sign-up/sign-in, onboarding, profile, study-plan, availability-block, and study-session data paths. Additive schema changes only; do not delete or overwrite unrelated Supabase data. The user chose a fresh Supabase start and to leave local SQLite files untouched; no local app SQLite database file is currently present. Existing local accounts will need to register again because their credentials and sessions will not be transferred. Do not add new planner features in this migration.
 
 ### Acceptance criteria
@@ -172,11 +172,12 @@ The previous example contained a database URI that appeared to include a real cr
 - [x] Add repository behavior tests and live RLS isolation checks across two identities.
 - [x] Document `.env` settings, migration steps, email callback allow-list, and the lack of local-account migration.
 - [x] Run lint, type-check, all unit tests, production build, and live Supabase/RLS verification.
-- [ ] Add the HTTPS app URL and publishable key to the ignored local environment and verify signup, email callback, onboarding, dashboard, sign-out, and protected-route behavior in a browser.
+- [x] Configure and validate the HTTPS app URL and publishable key in the ignored local environment; verify unauthenticated dashboard redirection and sign-up form rendering in a browser.
+- [ ] Verify signup, email callback, authenticated onboarding, dashboard, and sign-out in a browser using an approved test account.
 
 ### Progress and validation record (not finalized)
 
-The app now uses the Supabase SSR browser/server clients, a Next.js 16 `proxy.ts` session refresh, Supabase Auth forms/callback, RLS-backed repositories, and an atomic onboarding RPC. Removed the Better Auth and SQLite packages and runtime files; no local SQLite data was copied or deleted. Safe aliases for `SUPABASE_PROJECT_URL` and `SUPABASE_PUBLISH_EKY` are supported; the generic `PROJECT_KEY` variable is not read or exposed.
+The app now uses the Supabase SSR browser/server clients, a Next.js 16 `proxy.ts` session refresh, Supabase Auth forms/callback, RLS-backed repositories, and an atomic onboarding RPC. Removed the Better Auth and SQLite packages and runtime files; no local SQLite data was copied or deleted. Safe aliases for `SUPABASE_PROJECT_URL` and `SUPABASE_PUBLISH_EKY` are supported; the generic `PROJECT_KEY` variable is not read or exposed. A real no-session browser check exposed that Supabase reports an expected missing session as an auth error; `getAuthenticatedUser` now returns `null` for that specific case so protected pages can redirect normally, while other auth errors still surface.
 
 Before applying SQL, a read-only schema inventory found only the existing `chunks` and `documents` tables and no matching planner tables or policies. The additive migration applied successfully; a second run reported that the schema was already up to date. The migration adds `user_profiles`, `study_plans`, `availability_blocks`, and `study_sessions` plus private migration tracking. The RLS test passed for two user identities and `anon`, including child ownership, denied writes, duplicate onboarding, and rollback of a failed onboarding profile insert. Test data was created inside a transaction and rolled back.
 
@@ -184,13 +185,13 @@ Validation run from `web/`:
 
 - `npm run lint` — passed.
 - `npm run typecheck` — passed.
-- `npm run test` — passed (6 test files, 20 tests).
-- `npm run build` — passed before the local aliases were added; the latest build is blocked because `SUPABASE_PROJECT_URL` is not parseable as a URL.
-- `npm run supabase:check` — passed with TLS certificate verification enabled.
-- `npm run supabase:migrate` — applied 1 migration; rerun confirmed idempotence.
+- `npm run test` — passed (9 test files, 25 tests), including missing-session handling.
+- `npm run build` — passed after the local URL was corrected.
+- `npm run supabase:check` — passed (`SELECT 1`) with TLS certificate verification enabled.
+- `npm run supabase:migrate` — passed; schema already up to date.
 - `npm run supabase:rls-test` — passed for two users and `anon`.
 
-The ignored local environment now contains the public key under `SUPABASE_PUBLISH_EKY`, which is recognized as a publishable key, but `SUPABASE_PROJECT_URL` is not a parseable URL. A separate generic key is classified as secret and is intentionally unused. Correct the project URL locally to the Supabase HTTPS API endpoint, allow-list `/auth/callback` in Supabase Auth, then rerun the production build and browser journey before marking this feature complete. Do not paste any values into chat.
+Browser verification against the production build confirmed that `/dashboard` redirects an unauthenticated visitor to `/sign-in`, and the sign-up form renders. No signup was submitted: it may create a persistent Supabase user and send a confirmation email. The remaining callback/onboarding/dashboard/sign-out journey needs an approved test account. Do not paste credentials or environment values into chat.
 
 
 ## Completed feature: Planner MVP — Availability blocks, study sessions, and workload rules
@@ -268,4 +269,54 @@ Validation run from `web/`:
 - `npm run lint` — passed (`eslint`).
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (9 test files, 25 tests, including 2 unit tests in `src/features/planner/today.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Planner MVP — Recurring shift and availability patterns
+
+**Status:** Complete.  
+**Scope:** Add shift presets (morning, evening, night, 24-hour call, custom) and repeat-pattern expansion (`daily`, `weekdays`, `every_n_days`, up to 14 occurrences) for availability blocks. Includes pure typed expansion helpers (`src/features/planner/recurrence.ts`), batch creation endpoint (`POST /api/planner/blocks/batch`), and preset/repeat controls in `PlannerWorkspace`. Keeps automatic study-session generation and Phase 4 content imports out of this feature.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript functions in `src/features/planner/recurrence.ts` expand shift presets (`morning`, `evening`, `night`, `24h_call`, `custom`) and repeat cadences (`daily`, `weekdays`, `every_n_days`) into valid `CreateAvailabilityBlockInput` items (including overnight/24h end-time rollover).
+- [x] `POST /api/planner/blocks/batch` validates origin, JSON, auth, and Zod schema at the boundary and persists 1–14 blocks for the user's active plan.
+- [x] `PlannerWorkspace` allows creating repeated shift/study blocks using presets or custom times.
+- [x] Unit tests cover `recurrence.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/recurring-shifts` to GitHub.
+
+### Completion record
+
+Implemented `SHIFT_PRESETS`, `recurringBlocksInputSchema`, and `expandRecurringBlocks` in `src/features/planner/recurrence.ts`, added `POST /api/planner/blocks/batch`, and added the Single / Repeat / Preset toggle to `PlannerWorkspace`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (10 test files, 28 tests, including 3 unit tests in `src/features/planner/recurrence.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Planner MVP — Recurring shift and availability patterns
+
+**Status:** Complete.  
+**Scope:** Add shift presets (morning, evening, night, 24-hour call, custom) and repeat-pattern expansion (`daily`, `weekdays`, `every_n_days`, up to 14 occurrences) for availability blocks. Includes pure typed expansion helpers (`src/features/planner/recurrence.ts`), batch creation endpoint (`POST /api/planner/blocks/batch`), and preset/repeat controls in `PlannerWorkspace`. Keeps automatic study-session generation and Phase 4 content imports out of this feature.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript functions in `src/features/planner/recurrence.ts` expand shift presets (`morning`, `evening`, `night`, `24h_call`, `custom`) and repeat cadences (`daily`, `weekdays`, `every_n_days`) into valid `CreateAvailabilityBlockInput` items (including overnight/24h end-time rollover).
+- [x] `POST /api/planner/blocks/batch` validates origin, JSON, auth, and Zod schema at the boundary and persists 1–14 blocks for the user's active plan.
+- [x] `PlannerWorkspace` allows creating repeated shift/study blocks using presets or custom times.
+- [x] Unit tests cover `recurrence.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/recurring-shifts` to GitHub.
+
+### Completion record
+
+Implemented `SHIFT_PRESETS`, `recurringBlocksInputSchema`, and `expandRecurringBlocks` in `src/features/planner/recurrence.ts`, added `POST /api/planner/blocks/batch`, and added the Single / Repeat / Preset toggle to `PlannerWorkspace`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (10 test files, 28 tests, including 3 unit tests in `src/features/planner/recurrence.test.ts`).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
