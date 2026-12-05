@@ -220,6 +220,7 @@ Validation run from `web/`:
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
 
 
+
 ## Completed feature: Planner MVP — Missed-work recovery and session rescheduling
 
 **Status:** Complete.  
@@ -581,4 +582,68 @@ Validation run from `web/`:
 - `npm run lint` — passed (`eslint`).
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (18 test files, 43 tests, including `src/features/library/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Active feature: Connected Study Tools — Private PDF and image uploads
+
+**Status:** In progress.  
+**Scope:** Extend the private library with user-owned PDF and study-image uploads, including camera-captured images. Files must be stored in private Supabase Storage paths, with metadata held in the existing library table. This feature does not add Google Drive OAuth, OCR, AI extraction, or offline caching.
+
+### Acceptance criteria
+
+- [ ] Add a versioned migration for a private storage bucket, storage access policies limited to each authenticated user's folder, and metadata needed to connect a library item to an upload.
+- [ ] Validate file type, file size, and ownership at the client/server boundary; accept PDFs and common study-image formats only.
+- [ ] Provide authenticated upload, secure preview/download access, and deletion that removes both the record and its private file.
+- [ ] Extend `/library` with a direct file picker and mobile camera capture for study images, plus clear empty/loading/error states.
+- [ ] Add focused tests for validation and run migration, lint, typecheck, unit tests, and production build before marking complete.
+
+
+## Completed feature: Planner MVP — Day and week calendar view
+
+**Status:** Complete.  
+**Scope:** Add a dedicated `/calendar` route with Day and Week (Mon–Sun) views displaying availability/shift blocks alongside scheduled study sessions, backed by pure grouping helpers (`src/features/planner/calendar.ts`) and server-only loader (`src/features/planner/server/calendar-loader.ts`). Keeps external Google Calendar OAuth sync out of this pass.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript `buildWeekCalendar` in `src/features/planner/calendar.ts` builds a 7-day Mon–Sun grid, groups blocks and scheduled sessions chronologically by day, and separates unscheduled sessions.
+- [x] Server-only `getActivePlanCalendarData` in `src/features/planner/server/calendar-loader.ts` loads the authenticated user's active plan, blocks, and sessions.
+- [x] `CalendarBoard` on `/calendar` supports Week / Day toggle and Previous / Today / Next navigation, and is linked from `/dashboard`.
+- [x] Unit tests cover `calendar.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/calendar-view` to GitHub.
+
+### Completion record
+
+Implemented `buildWeekCalendar` in `src/features/planner/calendar.ts`, server-only `getActivePlanCalendarData` in `src/features/planner/server/calendar-loader.ts`, `CalendarBoard`, and `/calendar`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (19 test files, 44 tests, including `src/features/planner/calendar.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Planner MVP — Day and week calendar view
+
+**Status:** Complete.  
+**Scope:** Add a dedicated `/calendar` route with Day and Week (Mon–Sun) views displaying availability/shift blocks alongside scheduled study sessions, backed by pure grouping helpers (`src/features/planner/calendar.ts`) and server-only loader (`src/features/planner/server/calendar-loader.ts`). Keeps external Google Calendar OAuth sync out of this pass.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript `buildWeekCalendar` in `src/features/planner/calendar.ts` builds a 7-day Mon–Sun grid, groups blocks and scheduled sessions chronologically by day, and separates unscheduled sessions.
+- [x] Server-only `getActivePlanCalendarData` in `src/features/planner/server/calendar-loader.ts` loads the authenticated user's active plan, blocks, and sessions.
+- [x] `CalendarBoard` on `/calendar` supports Week / Day toggle and Previous / Today / Next navigation, and is linked from `/dashboard`.
+- [x] Unit tests cover `calendar.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/calendar-view` to GitHub.
+
+### Completion record
+
+Implemented `buildWeekCalendar` in `src/features/planner/calendar.ts`, server-only `getActivePlanCalendarData` in `src/features/planner/server/calendar-loader.ts`, `CalendarBoard`, and `/calendar`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (19 test files, 44 tests, including `src/features/planner/calendar.test.ts`).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
