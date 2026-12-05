@@ -723,3 +723,22 @@ Validation run from `web/`:
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (21 test files, 48 tests, including `src/features/study-ai/model.test.ts`).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Academic Layer — Official sample and past-paper directory (/papers)
+
+**Status:** Complete  
+**Scope:** Add a governed `sample_papers` table with RLS (`published` & non-`unverified` public reads only), pure filtering/provenance models (`src/features/papers/model.ts`), server-only `listPublishedSamplePapers` (`src/features/papers/server/repository.ts`), and a public `/papers` directory linked from `/explore` and `/dashboard`. Stores reviewed metadata and links only (never copies third-party Q-bank questions).
+
+### Acceptance criteria
+
+- [x] Migration `web/supabase/migrations/20260308000700_official_sample_papers.sql` creates `sample_papers` with RLS (`publication_status = 'published' AND source_type <> 'unverified'`) and updates `database.types.ts`.
+- [x] Pure `filterSamplePapers` in `src/features/papers/model.ts` filters by exam code and paper kind (`official_sample`, `official_blueprint`, `past_paper_link`, `ospe_guide`).
+- [x] Server-only `listPublishedSamplePapers` in `src/features/papers/server/repository.ts` returns only published, non-unverified records.
+- [x] `/papers` renders `PapersDirectory` with visible provenance labels and is linked from `/explore` and `/dashboard`.
+- [x] `npm run supabase:migrate`, `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+  - `node scripts/migrate-supabase.mjs` — applied 1 migration; rerun confirmed `Supabase schema is already up to date.`
+  - `npm run lint` — passed.
+  - `npm run typecheck` — passed.
+  - `npm run test` — **22/22 test files, 49/49 tests passed** (`src/features/papers/model.test.ts` passed; baseline `src/features/onboarding/server/repository.test.ts` updated for the 6 nullable personalisation fields added in `20260308000600_profile_personalisation.sql`).
+  - `npm run build` — passed (`/papers` built cleanly).

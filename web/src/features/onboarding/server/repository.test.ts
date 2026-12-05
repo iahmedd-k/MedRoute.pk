@@ -44,6 +44,12 @@ describe("Supabase onboarding repository", () => {
       profile: {
         userId,
         studyStage: "unsure",
+        targetExamCode: null,
+        mbbsYear: null,
+        dutyPattern: null,
+        specialtyInterest: null,
+        availableHoursPerWeek: null,
+        resourcePreference: null,
         createdAtMs: 100,
         updatedAtMs: 100,
       },

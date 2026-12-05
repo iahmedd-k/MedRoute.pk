@@ -50,6 +50,12 @@ export async function getUserProfile(
   return parseProfile({
     userId: data.user_id,
     studyStage: data.study_stage,
+    targetExamCode: data.target_exam_code,
+    specialtyInterest: data.specialty_interest,
+    mbbsYear: data.mbbs_year,
+    dutyPattern: data.duty_pattern,
+    availableHoursPerWeek: data.available_hours_per_week,
+    resourcePreference: data.resource_preference,
     createdAtMs: data.created_at_ms,
     updatedAtMs: data.updated_at_ms,
   });
@@ -76,7 +82,27 @@ export async function completeOnboarding(
     throw new Error(`Could not complete onboarding: ${error.message}`);
   }
 
-  return onboardingResponseSchema.parse(data);
+  const result = onboardingResponseSchema.parse(data);
+  const { error: profileError } = await supabase
+    .from("user_profiles")
+    .update({
+      target_exam_code: value.targetExamCode ?? null,
+      specialty_interest: value.specialtyInterest ?? null,
+      mbbs_year: value.mbbsYear ?? null,
+      duty_pattern: value.dutyPattern ?? null,
+      available_hours_per_week: value.availableHoursPerWeek ?? null,
+      resource_preference: value.resourcePreference ?? null,
+      updated_at_ms: Date.now(),
+    })
+    .eq("user_id", result.profile.userId);
+  if (profileError) throw new Error(`Could not save study preferences: ${profileError.message}`);
+  return { profile: { ...result.profile,
+    targetExamCode: value.targetExamCode ?? null,
+    specialtyInterest: value.specialtyInterest ?? null,
+    mbbsYear: value.mbbsYear ?? null,
+    dutyPattern: value.dutyPattern ?? null,
+    availableHoursPerWeek: value.availableHoursPerWeek ?? null,
+    resourcePreference: value.resourcePreference ?? null }, plan: result.plan };
 }
 
 export async function getActiveStudyPlan(

@@ -40,6 +40,12 @@ async function PublishedExplore() {
           </div>
           <div className="flex items-center gap-3">
             <Link
+              href="/papers"
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Sample Papers
+            </Link>
+            <Link
               href="/dashboard"
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >

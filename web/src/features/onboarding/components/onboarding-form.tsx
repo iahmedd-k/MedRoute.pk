@@ -15,6 +15,10 @@ export function OnboardingForm() {
   const [studyStage, setStudyStage] = useState("unsure");
   const [planTitle, setPlanTitle] = useState("");
   const [targetDate, setTargetDate] = useState("");
+  const [targetExamCode, setTargetExamCode] = useState("");
+  const [mbbsYear, setMbbsYear] = useState("");
+  const [dutyPattern, setDutyPattern] = useState("none");
+  const [hours, setHours] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -26,6 +30,10 @@ export function OnboardingForm() {
       studyStage,
       planTitle,
       targetDate: targetDate || null,
+      targetExamCode: targetExamCode || null,
+      mbbsYear: mbbsYear ? Number(mbbsYear) : null,
+      dutyPattern,
+      availableHoursPerWeek: hours ? Number(hours) : null,
     });
     if (!input.success) {
       setErrorMessage(input.error.issues[0]?.message ?? "Check your details and try again.");
@@ -99,6 +107,13 @@ export function OnboardingForm() {
           ))}
         </select>
         <p className="mt-2 text-xs text-slate-500">You can choose “Not sure yet” and change direction later.</p>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="text-sm font-medium text-slate-700">Target exam (optional)<input value={targetExamCode} onChange={(e) => setTargetExamCode(e.target.value)} placeholder="e.g. FCPS-I, USMLE" className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-950" /></label>
+        <label className="text-sm font-medium text-slate-700">MBBS year (optional)<select value={mbbsYear} onChange={(e) => setMbbsYear(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-950"><option value="">Not applicable / not sure</option>{[1,2,3,4,5].map((year) => <option key={year} value={year}>{`Year ${year}`}</option>)}</select></label>
+        <label className="text-sm font-medium text-slate-700">Duty pattern<select value={dutyPattern} onChange={(e) => setDutyPattern(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-950"><option value="none">No regular duty</option><option value="regular">Regular duty</option><option value="rotating">Rotating shifts</option><option value="on_call">On-call</option><option value="other">Other</option></select></label>
+        <label className="text-sm font-medium text-slate-700">Study hours per week (optional)<input type="number" min="1" max="112" value={hours} onChange={(e) => setHours(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-950" /></label>
       </div>
 
       <div>

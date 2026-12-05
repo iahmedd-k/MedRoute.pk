@@ -20,17 +20,35 @@ export type Database = {
         {
           user_id: string;
           study_stage: string;
+          target_exam_code: string | null;
+          specialty_interest: string | null;
+          mbbs_year: number | null;
+          duty_pattern: string | null;
+          available_hours_per_week: number | null;
+          resource_preference: string | null;
           created_at_ms: number;
           updated_at_ms: number;
         },
         {
           user_id: string;
           study_stage: string;
+          target_exam_code?: string | null;
+          specialty_interest?: string | null;
+          mbbs_year?: number | null;
+          duty_pattern?: string | null;
+          available_hours_per_week?: number | null;
+          resource_preference?: string | null;
           created_at_ms: number;
           updated_at_ms: number;
         },
         {
           study_stage?: string;
+          target_exam_code?: string | null;
+          specialty_interest?: string | null;
+          mbbs_year?: number | null;
+          duty_pattern?: string | null;
+          available_hours_per_week?: number | null;
+          resource_preference?: string | null;
           updated_at_ms?: number;
         }
       >;
@@ -405,6 +423,41 @@ export type Database = {
           mime_type?: string | null;
           file_size_bytes?: number | null;
           updated_at_ms?: number;
+        }
+      >;
+      sample_papers: TableDefinition<
+        {
+          id: string;
+          exam_id: string | null;
+          exam_code: string;
+          title: string;
+          paper_kind: string;
+          source_type: string;
+          source_url: string;
+          year_label: string | null;
+          publication_status: string;
+          reviewed_by: string | null;
+          reviewed_at_ms: number | null;
+          created_at_ms: number;
+        },
+        {
+          id?: string;
+          exam_id?: string | null;
+          exam_code: string;
+          title: string;
+          paper_kind: string;
+          source_type: string;
+          source_url: string;
+          year_label?: string | null;
+          publication_status?: string;
+          reviewed_by?: string | null;
+          reviewed_at_ms?: number | null;
+          created_at_ms: number;
+        },
+        {
+          publication_status?: string;
+          reviewed_by?: string | null;
+          reviewed_at_ms?: number | null;
         }
       >;
     };
