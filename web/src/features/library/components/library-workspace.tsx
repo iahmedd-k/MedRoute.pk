@@ -17,6 +17,7 @@ const TYPE_LABELS: Record<LibraryItemType, string> = {
   book: "Textbook / edition",
   link: "Web link",
   pdf_ref: "PDF / Drive ref",
+  image: "Study image",
 };
 
 export function LibraryWorkspace({
@@ -33,6 +34,7 @@ export function LibraryWorkspace({
   const [subjectName, setSubjectName] = useState("");
   const [contentText, setContentText] = useState("");
   const [resourceUrl, setResourceUrl] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -47,18 +49,17 @@ export function LibraryWorkspace({
     setBusy(true);
 
     try {
-      const response = await fetch("/api/library", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const values = {
           planId,
           itemType,
           title,
           subjectName: subjectName.trim() || null,
           contentText: contentText.trim() || null,
           resourceUrl: resourceUrl.trim() || null,
-        }),
-      });
+      };
+      const response = file
+        ? await (() => { const form = new FormData(); Object.entries(values).forEach(([key, value]) => form.append(key, value ?? "")); form.append("file", file); return fetch("/api/library", { method: "POST", body: form }); })()
+        : await fetch("/api/library", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) });
       const payload = (await response.json()) as { item?: LibraryItem; error?: string };
       if (!response.ok || !payload.item) {
         setError(payload.error ?? "Could not save item.");
@@ -69,6 +70,7 @@ export function LibraryWorkspace({
       setSubjectName("");
       setContentText("");
       setResourceUrl("");
+      setFile(null);
     } catch {
       setError("Network error while saving library item.");
     } finally {
@@ -173,6 +175,10 @@ export function LibraryWorkspace({
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
             />
           </div>
+        </div>
+        <div>
+          <label htmlFor="lib-file" className="block text-xs font-medium text-slate-700">PDF or study image (optional, max 10 MB)</label>
+          <input id="lib-file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" capture="environment" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm" />
         </div>
 
         {error && <p className="text-xs font-medium text-rose-700">{error}</p>}

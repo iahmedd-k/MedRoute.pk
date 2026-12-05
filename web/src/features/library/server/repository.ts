@@ -32,9 +32,57 @@ function mapLibraryItem(row: LibraryRow): LibraryItem {
     subjectName: row.subject_name,
     contentText: row.content_text,
     resourceUrl: row.resource_url,
+    storagePath: row.storage_path,
+    fileName: row.file_name,
+    mimeType: row.mime_type,
+    fileSizeBytes: row.file_size_bytes,
     createdAtMs: row.created_at_ms,
     updatedAtMs: row.updated_at_ms,
   });
+}
+
+export async function createUploadedLibraryItem(
+  supabase: LibraryClient,
+  ownerUserId: string,
+  rawInput: CreateLibraryItemInput,
+  file: File,
+): Promise<LibraryItem> {
+  const validOwner = uuidSchema.parse(ownerUserId);
+  const input = createLibraryItemInputSchema.parse(rawInput);
+  const { validateLibraryFile } = await import("../model");
+  const fileError = validateLibraryFile(file);
+  if (fileError) throw new Error(fileError);
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-120) || "upload";
+  const storagePath = `${validOwner}/${crypto.randomUUID()}-${safeName}`;
+  const { error: uploadError } = await supabase.storage
+    .from("study-library")
+    .upload(storagePath, file, { contentType: file.type, upsert: false });
+  if (uploadError) throw new Error(`Could not upload file: ${uploadError.message}`);
+  const now = Date.now();
+  const { data, error } = await supabase
+    .from("library_items")
+    .insert({
+      owner_user_id: validOwner,
+      plan_id: input.planId ?? null,
+      item_type: file.type === "application/pdf" ? "pdf_ref" : "image",
+      title: input.title,
+      subject_name: input.subjectName ?? null,
+      content_text: input.contentText ?? null,
+      resource_url: input.resourceUrl ?? null,
+      storage_path: storagePath,
+      file_name: file.name.slice(0, 255),
+      mime_type: file.type,
+      file_size_bytes: file.size,
+      created_at_ms: now,
+      updated_at_ms: now,
+    })
+    .select("*")
+    .single();
+  if (error) {
+    await supabase.storage.from("study-library").remove([storagePath]);
+    throw new Error(`Could not save uploaded file: ${error.message}`);
+  }
+  return mapLibraryItem(data);
 }
 
 export async function listLibraryItems(
@@ -94,18 +142,26 @@ export async function deleteLibraryItem(
   const validOwner = uuidSchema.parse(ownerUserId);
   const validId = uuidSchema.parse(itemId);
 
-  const { data, error } = await supabase
+  const { data: existing, error: lookupError } = await supabase
+    .from("library_items")
+    .select("id, storage_path")
+    .eq("id", validId)
+    .eq("owner_user_id", validOwner)
+    .maybeSingle();
+  if (lookupError) throw new Error(`Could not load library item: ${lookupError.message}`);
+  if (!existing) throw new LibraryItemNotFoundError(validId);
+  const { error } = await supabase
     .from("library_items")
     .delete()
     .eq("id", validId)
     .eq("owner_user_id", validOwner)
-    .select("id")
-    .maybeSingle();
+    .select("id");
 
   if (error) {
     throw new Error(`Could not delete library item: ${error.message}`);
   }
-  if (!data) {
-    throw new LibraryItemNotFoundError(validId);
+  if (existing.storage_path) {
+    const { error: storageError } = await supabase.storage.from("study-library").remove([existing.storage_path]);
+    if (storageError) throw new Error(`Library record was deleted, but its file could not be removed: ${storageError.message}`);
   }
 }

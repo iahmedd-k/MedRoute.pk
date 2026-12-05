@@ -1,6 +1,24 @@
 import { z } from "zod";
 
-export const libraryItemTypeSchema = z.enum(["note", "book", "link", "pdf_ref"]);
+export const libraryItemTypeSchema = z.enum(["note", "book", "link", "pdf_ref", "image"]);
+
+export const acceptedLibraryFileTypes = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+export const maxLibraryFileSizeBytes = 10 * 1024 * 1024;
+
+export function validateLibraryFile(file: { type: string; size: number }): string | null {
+  if (!acceptedLibraryFileTypes.includes(file.type as (typeof acceptedLibraryFileTypes)[number])) {
+    return "Upload a PDF, JPEG, PNG, or WebP file.";
+  }
+  if (file.size < 1 || file.size > maxLibraryFileSizeBytes) {
+    return "Files must be smaller than 10 MB.";
+  }
+  return null;
+}
 
 const optionalHttpUrlSchema = z
   .string()
@@ -31,6 +49,10 @@ export const libraryItemSchema = z.object({
   subjectName: z.string().nullable(),
   contentText: z.string().nullable(),
   resourceUrl: z.string().nullable(),
+  storagePath: z.string().nullable(),
+  fileName: z.string().nullable(),
+  mimeType: z.string().nullable(),
+  fileSizeBytes: z.number().int().nullable(),
   createdAtMs: z.number().int().nonnegative(),
   updatedAtMs: z.number().int().nonnegative(),
 });

@@ -318,3 +318,63 @@ export async function reviewAndPublishEntity(
 
   return { entityId: input.entityId, publicationStatus: nextStatus };
 }
+
+export interface AdminQueueRecord {
+  id: string;
+  entityType: "source" | "exam";
+  title: string;
+  subtitle: string;
+  sourceType: string;
+  publicationStatus: string;
+  sourceUrl: string;
+  reviewedBy: string | null;
+}
+
+/**
+ * Load all sources and exams (draft, in_review, published, archived) for the
+ * server-authenticated admin review dashboard.
+ */
+export async function listAdminGovernanceQueue(
+  admin: AdminClient,
+): Promise<AdminQueueRecord[]> {
+  const [{ data: sources, error: srcErr }, { data: exams, error: examErr }] =
+    await Promise.all([
+      admin.from("sources").select("*").order("updated_at_ms", { ascending: false }),
+      admin.from("exams").select("*").order("updated_at_ms", { ascending: false }),
+    ]);
+
+  if (srcErr) {
+    throw new Error(`Could not load sources: ${srcErr.message}`);
+  }
+  if (examErr) {
+    throw new Error(`Could not load exams: ${examErr.message}`);
+  }
+
+  const records: AdminQueueRecord[] = [];
+  for (const s of sources) {
+    records.push({
+      id: s.id,
+      entityType: "source",
+      title: s.authority_name,
+      subtitle: `${s.slug} · ${s.domain}`,
+      sourceType: s.source_type,
+      publicationStatus: s.publication_status,
+      sourceUrl: s.base_url,
+      reviewedBy: s.reviewed_by,
+    });
+  }
+  for (const e of exams) {
+    records.push({
+      id: e.id,
+      entityType: "exam",
+      title: `${e.title} (${e.code})`,
+      subtitle: `${e.category} · v${e.version}`,
+      sourceType: e.source_type,
+      publicationStatus: e.publication_status,
+      sourceUrl: e.source_url,
+      reviewedBy: e.reviewed_by,
+    });
+  }
+
+  return records;
+}

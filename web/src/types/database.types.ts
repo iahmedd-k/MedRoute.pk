@@ -372,6 +372,10 @@ export type Database = {
           subject_name: string | null;
           content_text: string | null;
           resource_url: string | null;
+          storage_path: string | null;
+          file_name: string | null;
+          mime_type: string | null;
+          file_size_bytes: number | null;
           created_at_ms: number;
           updated_at_ms: number;
         },
@@ -384,6 +388,10 @@ export type Database = {
           subject_name?: string | null;
           content_text?: string | null;
           resource_url?: string | null;
+          storage_path?: string | null;
+          file_name?: string | null;
+          mime_type?: string | null;
+          file_size_bytes?: number | null;
           created_at_ms: number;
           updated_at_ms: number;
         },
@@ -392,6 +400,10 @@ export type Database = {
           subject_name?: string | null;
           content_text?: string | null;
           resource_url?: string | null;
+          storage_path?: string | null;
+          file_name?: string | null;
+          mime_type?: string | null;
+          file_size_bytes?: number | null;
           updated_at_ms?: number;
         }
       >;

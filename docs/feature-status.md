@@ -647,3 +647,28 @@ Validation run from `web/`:
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (19 test files, 44 tests, including `src/features/planner/calendar.test.ts`).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Content Governance — Admin review and publish dashboard (/admin)
+
+**Status:** Complete.  
+**Scope:** Add an authenticated, `ADMIN_EMAILS`-gated `/admin` dashboard (`src/app/admin/page.tsx`, `src/features/admin/components/admin-governance-panel.tsx`) backed by server-only `listAdminGovernanceQueue` in `src/features/admin/server/repository.ts`. Allows authorized admins to import draft JSON batches (`POST /api/admin/import`) and approve/publish, reject, or archive records (`POST /api/admin/publish`).
+
+### Acceptance criteria
+
+- [x] `listAdminGovernanceQueue` in `src/features/admin/server/repository.ts` (`import "server-only"`) returns sources and exams with provenance and publication status for admin review.
+- [x] `/admin` verifies authentication and `isAdminEmail(user.email)` on the server, denying non-admin users without exposing admin records or service-role credentials.
+- [x] `AdminGovernancePanel` supports importing a JSON draft batch and approving, rejecting, or archiving exams and sources via `/api/admin/import` and `/api/admin/publish`.
+- [x] `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/admin-ui` to GitHub.
+
+### Completion record
+
+Implemented `listAdminGovernanceQueue` in `src/features/admin/server/repository.ts`, `AdminGovernancePanel`, and `/admin` gated by `ADMIN_EMAILS`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (19 test files, 44 tests).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
