@@ -529,3 +529,29 @@ Validation run from `web/`:
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (16 test files, 39 tests, including `src/features/revision/model.test.ts`).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Planner & Focus — Study streaks, burnout warnings, and alerts centre
+
+**Status:** Complete.  
+**Scope:** Add duty-safe study streak calculation (never penalizing `shift` or `rest` days), burnout risk detection, target-date pressure alerts, and a unified `/alerts` route backed by pure domain logic (`src/features/alerts/model.ts`) and server-only loader (`src/features/alerts/server/repository.ts`).
+
+### Acceptance criteria
+
+- [x] Pure TypeScript `computeStudyStreak` in `src/features/alerts/model.ts` counts consecutive study days without breaking streaks on `shift` or `rest` days.
+- [x] Pure `detectBurnoutAndAlerts` surfaces actionable alerts for burnout risk (heavy combined duty/study load or recent missed-work cluster), target-date pressure, and overdue sessions.
+- [x] Server-only `getAlertsAndStreak` in `src/features/alerts/server/repository.ts` loads the authenticated user's active plan data.
+- [x] `/alerts` renders the streak summary and alerts centre, linked from `/dashboard` and `/today`.
+- [x] Unit tests cover `model.ts` (duty-day streak preservation, burnout detection, target-date alert), and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/streaks-alerts` to GitHub.
+
+### Completion record
+
+Implemented `computeStudyStreak` and `detectBurnoutAndAlerts` in `src/features/alerts/model.ts`, server-only `getAlertsAndStreak` in `src/features/alerts/server/repository.ts`, `AlertsPanel`, and `/alerts`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (17 test files, 41 tests, including `src/features/alerts/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
