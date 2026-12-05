@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { authClient } from "../client/auth-client";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export function SignOutButton() {
   const router = useRouter();
@@ -13,15 +13,17 @@ export function SignOutButton() {
     setErrorMessage(null);
     setIsSubmitting(true);
     try {
-      const result = await authClient.signOut();
-      if (result.error) {
-        setErrorMessage(result.error.message ?? "We could not sign you out. Try again.");
+      const { error } = await createSupabaseBrowserClient().auth.signOut();
+      if (error) {
+        setErrorMessage(error.message);
         return;
       }
       router.replace("/sign-in");
       router.refresh();
-    } catch {
-      setErrorMessage("We could not sign you out. Check that the app is running and try again.");
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Could not reach Supabase Auth. Try again.",
+      );
     } finally {
       setIsSubmitting(false);
     }

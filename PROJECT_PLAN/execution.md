@@ -1,6 +1,6 @@
 # MedicalTrack Web App — Execution Plan
 
-**Status:** Active execution plan. The `web/` scaffold and baseline stack are established; product features are still gated one at a time.  
+**Status:** Active execution plan. The `web/` scaffold and Supabase Auth/PostgreSQL migration are implemented; database checks and local app configuration pass. The protected-route browser check passes, while the full signup/email-confirmation journey awaits an approved test account. Product features remain gated one at a time.  
 **Domain:** `https://medicaltrack.me`  
 **Product basis:** `PROJECT_PLAN/MedicalTrack-PK-Final-Execution-Document.md` and `PROJECT_PLAN/MedRoute-PK-Data-Inventory.xlsx`.  
 **Initial product:** A responsive, shift-aware study planner. MedicalTrack is an education and planning product, not a source of clinical advice or final exam-eligibility decisions.
@@ -11,7 +11,7 @@
 - `PROJECT_PLAN/MedRoute-PK-Data-Inventory.xlsx` is the primary structured data-planning source. It contains the exam catalogue, official-source register, collection priorities, curriculum model, FCPS Part-I facts, topic intake template, and source governance.
 - The spreadsheet says the detailed FCPS Part-I curriculum is not yet available for app use: the controlled topic sheet is empty until imported from the current CPSP e-portal and reviewed. Its FCPS World study maps are secondary references, not an official syllabus.
 - `MedRouteData/Data/` is a separate Python website-scraping project and contains scraped pages, documents, and metadata. Treat it as research/reference material, not as the authoritative source for published exam facts or as the web app.
-- The Next.js app is scaffolded under `web/`; planner data schema v2, a local SQLite repository, local-development-only authentication, and authenticated onboarding with first-plan creation are implemented. Availability/session planning and the Supabase migration remain pending.
+- The Next.js app is under `web/`; Supabase Auth, authenticated onboarding, and the initial PostgreSQL planner schema are implemented. Availability/session data models exist, but their user-facing planning flows remain pending.
 
 ## 2. First release boundary
 
@@ -32,16 +32,15 @@ Do not make question-bank ingestion, copied past papers, AI, calendar/Drive inte
 | Web framework | Next.js App Router with React and TypeScript (`strict`) | Responsive web app, server-rendered public content, authenticated app routes, and server-side actions/handlers |
 | Styling and components | Tailwind CSS with shadcn/ui | Consistent responsive interface; keep components accessible and project-owned |
 | Forms and validation | React Hook Form + Zod | Validate user input at both form and server boundaries |
-| Temporary local database | SQLite in a separate app-owned local file | Local development persistence only; keep it separate from the scraper/reference database |
-| Future database | Supabase PostgreSQL | Replace the temporary SQLite persistence before production or multi-user deployment |
-| Local development authentication | Better Auth email/password with the local SQLite file | Implemented for loopback development only; disabled in production |
-| Future hosted authentication | Supabase Auth with `@supabase/ssr` | Cookie-based hosted session handling; required with the later Supabase migration |
+| Application database | Supabase PostgreSQL with Row Level Security | Current app persistence for profiles, plans, availability blocks, and sessions |
+| Authentication | Supabase Auth with `@supabase/ssr` | Cookie-based SSR session handling; local public URL/key configuration and browser verification remain |
+| Database migration and verification | Versioned SQL, private migration ledger, `pg` scripts | TLS-verified direct connection; migration and rollback-only two-user RLS test are implemented |
 | File storage | Supabase Storage, added when the library upload flow is built | Private user files with per-user authorization policies |
 | Hosting | Vercel for the Next.js application after backend migration | Do not deploy SQLite-backed user data to ephemeral/serverless hosting |
 | Testing | Vitest for isolated logic; Playwright for critical end-to-end flows | Validate planner rules, access boundaries, and core journeys |
 | Code quality | ESLint, TypeScript checks, and formatting via the chosen project formatter | Run consistently in local development and CI |
 
-The web scaffold and dependencies are recorded in `web/package-lock.json`. Planner schema v2, a server-only SQLite repository, local-development-only Better Auth, and authenticated onboarding are implemented using `web/data/medicaltrack-dev.sqlite`. Onboarding creates a self-reported profile and one active plan atomically; the repository scopes plans and planner items by the session-derived owner. The v1-to-v2 migration preserves old plans as unassigned. Local authentication accepts only loopback HTTP URLs and refuses production mode. The database must not use or overwrite `MedRouteData/Data/centralized_data/medicaltrack_central.db`, which is a generated search index for scraped reference content. Keep domain behavior independent of SQLite so persistence can later be replaced with Supabase. Do not deploy or store shared user data on the temporary SQLite setup. When Supabase is introduced, keep service-role credentials server-only, use the publishable key in browser code only where appropriate, and enable/test RLS for user-owned tables.
+Dependencies are recorded in `web/package-lock.json`. The temporary SQLite/Better Auth runtime was removed as part of the Supabase migration; existing local SQLite files, if present, remain untouched and are not imported. The app uses Supabase Auth and a publishable key, with RLS as the owner authorization boundary. The server-only PostgreSQL connection URI and CA path are reserved for migrations and verification scripts. The migration added planner tables without changing the existing `chunks` or `documents` tables. Never use or overwrite `MedRouteData/Data/centralized_data/medicaltrack_central.db`, the separate scraper search index. Existing local accounts are not migrated and need to register again.
 
 ### Suggested initial app layout
 
@@ -54,9 +53,8 @@ web/
     lib/
       supabase/           # Browser and server clients
       validation/         # Shared Zod schemas
-  data/                    # Local-only SQLite file; ignored by version control
   supabase/
-    migrations/            # Added during the later Supabase migration
+    migrations/            # Versioned app schema and RLS
   tests/
 ```
 
@@ -87,30 +85,30 @@ These are starting concepts, not a final migration. Confirm field definitions an
 - [ ] Confirm the first target users and one initial planning route; do not try to populate every listed exam before the planner works.
 - [x] Create a `web/` Next.js App Router + TypeScript project and initialize the lockfile.
 - [x] Install the baseline app, validation, Supabase-client, and test dependencies; add lint/type-check/test/build scripts and document local setup.
-- [x] Add `.env.example` with local authentication variable names and no credentials; keep real credentials out of source control.
-- [ ] Defer Supabase project provisioning and CLI setup until the planned SQLite-to-Supabase migration feature.
+- [x] Add `.env.example` with blank Supabase public and server-only database settings; keep credentials out of source control.
+- [x] Defer app schema changes until the separately scoped Supabase migration feature.
 - [ ] Set up CI to install from the lockfile and run lint, type-check, unit tests, and build.
 
 **Done when:** a clean checkout can install and run the starter app, all local quality checks pass, CI passes, and no secret is committed.
 
-### Phase 1 — Local persistence and data design
+### Phase 1 — Persistence and data design
 
 - [ ] Define route groups for public pages, authentication, and the authenticated app.
-- [x] Define a narrow server-only persistence boundary and a separate local SQLite database file for development; do not reuse the scraper corpus database.
-- [x] Design and version the first app schema for study plans, one-off availability blocks, and study sessions; keep database-specific code out of planner rules and UI.
-- [x] Add focused persistence and validation tests using isolated temporary databases. Do not use a destructive reset of the persistent local app database in normal operation.
-- [x] Keep local SQLite development single-user/local-only. Do not claim cloud privacy, multi-user isolation, or production readiness before Supabase/RLS is implemented.
+- [x] The original local SQLite persistence foundation was implemented and tested, then removed from runtime during the Supabase migration; existing files are preserved.
+- [x] Version the app schema for study plans, one-off availability blocks, and study sessions; keep database-specific code out of planner rules and UI.
+- [x] Add focused repository tests and live RLS checks; do not use a destructive reset of persistent user data.
+- [x] Keep private app data in Supabase PostgreSQL and enforce owner isolation with RLS before multi-user use.
 - [ ] Create a small, explicitly labelled development seed dataset; do not seed unreviewed spreadsheet or scraped facts as published production content.
 
-**Persistence slice complete:** a clean local SQLite database initializes repeatably, persistence behavior has focused tests, and the app does not connect to the reference corpus DB. Route grouping and development seeds remain separate work.
+**Persistence slice complete:** the temporary SQLite phase is historical. The active application persistence boundary is Supabase PostgreSQL; route grouping and development seeds remain separate work.
 
 ### Phase 2 — Authentication and onboarding
 
-- [x] Implement local-development-only sign-up/sign-in, sign-out, server-validated sessions, protected routes, and clear error states. Hosted auth remains a later Supabase migration.
+- [x] The earlier local-development-only auth flow was implemented and tested, then replaced by Supabase Auth with verified server-side users and SSR cookie refresh.
 - [x] Collect only the minimum onboarding information needed to build a plan; allow uncertainty and defer optional profile details.
 - [x] Let a user choose or create a plan without requiring unreviewed shared curriculum data.
 
-**Status:** Complete and tested. Browser smoke checks covered the sign-up-to-onboarding-to-dashboard flow, the duplicate-submission conflict, an unauthenticated redirect, and a 390px viewport. Local SQLite auth and planner data do not satisfy production or multi-user requirements.
+**Status:** Supabase implementation, database checks, local configuration, and unauthenticated protected-route browser check pass. Full signup/email-confirmation and authenticated onboarding/dashboard/sign-out verification awaits an approved test account. Prior local accounts are not migrated.
 
 **Done when:** account and onboarding journeys work on desktop and mobile, and unauthenticated access is handled consistently.
 
@@ -137,13 +135,16 @@ These are starting concepts, not a final migration. Confirm field definitions an
 ### Phase 5 — Supabase migration, privacy, and launch readiness
 
 - [ ] Add export and account deletion, with clear handling of private files and connected services.
-- [ ] Replace the temporary SQLite adapter with Supabase PostgreSQL/Auth before multi-user or production deployment.
-- [ ] Test RLS and server-side authorization for every private-data operation; ensure secrets never reach browser bundles or logs.
+- [x] Replace the temporary SQLite adapter with Supabase PostgreSQL/Auth before multi-user or production deployment.
+- [x] Add and test RLS policies for profile, plan, and plan-child data; keep database credentials server-only.
+- [ ] Configure the local app URL/publishable key and verify signup, email callback, onboarding, dashboard, sign-out, and protected-route behavior in a browser.
 - [ ] Add accessible loading, empty, success, and error states; check keyboard use and small-screen layouts.
 - [ ] Add basic monitoring and deployment health checks without logging sensitive user notes or uploaded content.
 - [ ] Run launch-gate reviews for source accuracy, privacy, planner recovery, and supported-device behavior.
 
 **Done when:** launch gates in the product execution document pass and operational ownership exists for content reviews, backups, and support.
+
+**Supabase migration progress:** The target schema was inventoried read-only; only existing `chunks` and `documents` tables were present. The versioned migration applied successfully and is idempotent. Live integration checks passed for two distinct user identities, anonymous denial, child-record ownership, and atomic onboarding rollback. Lint, type-check, all unit tests, production build, and the PostgreSQL connection check pass. Safe aliases in the ignored local environment validate correctly. Browser verification confirms `/dashboard` redirects to `/sign-in` when no session exists, and the sign-up form renders. The full account journey remains pending an approved test account because signup may create a persistent user and send a confirmation email.
 
 ### Later releases — only after the MVP
 
@@ -165,8 +166,8 @@ These are starting concepts, not a final migration. Confirm field definitions an
 ## 7. Immediate next actions
 
 1. Confirm this scope and choose the first target route; the existing product brief makes the planner the first release and FCPS Part-I the first detailed pathway, but its official topic hierarchy still needs source access and review.
-2. The local-only SQLite planner foundation, local development authentication, and onboarding/initial plan creation are complete; continue with the next separately scoped planner feature in Phase 3.
-3. Keep planner data local and single-user until the later Supabase migration, without implying cloud privacy or multi-user support.
+2. Complete the authenticated Supabase signup/email-confirmation/onboarding/dashboard/sign-out browser verification for the current migration feature before starting another feature.
+3. Keep planner data in Supabase and enforce RLS; existing local SQLite files remain untouched and no old accounts/data were migrated.
 4. Start the spreadsheet-to-database mapping as a controlled, reviewable import task—not a bulk copy of the workbook or scraped corpus.
-5. Migrate to Supabase, including authentication and RLS, before multi-user or production use.
+5. Add export/deletion and pass remaining privacy and launch gates before production use.
 6. Deliver one complete planner journey before expanding content coverage or integrations.

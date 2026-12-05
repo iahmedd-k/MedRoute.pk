@@ -10,17 +10,56 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-serif: var(--font-newsreader), "Iowan Old Style", Palatino, "Palatino Linotype", serif;
+  --color-paper: #f3f0e8;
+  --color-ink: #14221c;
+  --color-pine: #123f38;
+  --color-moss: #1e6b5c;
+  --color-line: #e3dcd0;
+  --color-clay: #8a4630;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+::selection {
+  background: #d5ebe4;
+  color: #14221c;
+}
+
+@keyframes hero-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-3%, 4%, 0) scale(1.08);
+  }
+}
+
+.hero-orb {
+  animation: hero-drift 16s ease-in-out infinite;
+}
+
+@keyframes reveal-rise {
+  from {
+    transform: translateY(12px);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.reveal {
+  animation: reveal-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-orb,
+  .reveal {
+    animation: none;
+  }
 }

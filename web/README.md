@@ -1,26 +1,40 @@
 # MedicalTrack web app
 
-The MedicalTrack web app is built with Next.js App Router, React, TypeScript, and Tailwind CSS. The workspace-level project map is in `../README.md`; architecture and feature workflow live in `../docs/`.
+The MedicalTrack web app uses Next.js App Router, React, TypeScript, Tailwind CSS, Supabase Auth, and Supabase PostgreSQL. The workspace map is in `../README.md`; architecture and feature workflow live in `../docs/`.
 
 ## Requirements
 
 - Node.js 22 or later
 - npm
 
-## Install and run
+## Install and configure
 
 ```powershell
 npm install
 Copy-Item .env.example .env.local
 ```
 
-Before starting the app, replace the blank `BETTER_AUTH_SECRET` in `.env.local` with a newly generated random value of at least 32 characters. Keep `BETTER_AUTH_URL` set to `http://localhost:3000`.
+Set the following in the ignored `.env.local` file:
+
+- `NEXT_PUBLIC_SUPABASE_URL`: the HTTPS project API URL.
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`: the project's publishable key.
+- `SUPABASE_DB_URL`: the server-only PostgreSQL connection URI for migrations and RLS verification.
+- `SUPABASE_DB_CA_CERT`: optional local path to the project's trusted PEM root certificate.
+
+Do not use the PostgreSQL URI as the app URL. Never add a service-role key to app environment settings or paste secrets into chat. Configure the Supabase Auth redirect allow-list to include `http://localhost:3000/auth/callback` (and any other local callback origin you use).
+For compatibility with an existing local `.env`, `SUPABASE_PROJECT_URL` and `SUPABASE_PUBLISH_EKY` are accepted as aliases for the two public settings. The app validates that the key is publishable/anon before exposing it to the client; a generic `PROJECT_KEY` is never read.
+Set the public values before starting Next.js; `NEXT_PUBLIC_` settings are embedded into the client bundle at build time.
+
+Before starting the app, apply the schema and verify its policies:
 
 ```powershell
+npm run supabase:check
+npm run supabase:migrate
+npm run supabase:rls-test
 npm run dev
 ```
 
-Open `http://localhost:3000`.
+Open `http://localhost:3000`. If Supabase email confirmation is enabled, new users must confirm their email before signing in.
 
 ## Quality checks
 
@@ -33,21 +47,13 @@ npm run build
 
 The test command permits an empty suite during initial setup. Add focused tests with each feature; do not treat an empty test run as feature coverage.
 
-## Local development authentication, SQLite, and future Supabase
+## Data and privacy boundary
 
-Local email/password authentication uses Better Auth. Copy `.env.example` to `.env.local`, generate a new high-entropy `BETTER_AUTH_SECRET` of at least 32 characters, and keep `BETTER_AUTH_URL` on a loopback address such as `http://localhost:3000`. Do not use real or reused passwords; email verification is not configured.
+The app uses Supabase Auth and the Supabase Data API with a publishable key and per-request SSR cookies. PostgreSQL RLS is the authorization boundary for user profiles, plans, availability blocks, and study sessions. The direct database URL and CA certificate are used only by server-side migration/verification scripts. No service-role key is used by the app.
 
-Authentication and planner records use `better-sqlite3` in `data/medicaltrack-dev.sqlite`, created lazily by server-only code. Local auth accepts only loopback HTTP URLs and refuses production mode. The database must not read or write `../MedRouteData/Data/centralized_data/medicaltrack_central.db`, the separate scraped-reference index. Do not deploy SQLite-backed user data or claim multi-user privacy. Supabase is not connected; migrate authentication and user-owned data to Supabase Auth/PostgreSQL with tested RLS before production or multi-user use. Never commit real credentials; service-role secrets must remain server-only.
+Better Auth and the app's SQLite runtime have been removed. Existing SQLite files, if present, are intentionally left untouched and are not imported. The scraper/reference database at `../MedRouteData/Data/centralized_data/medicaltrack_central.db` is a separate corpus and is never used for app persistence.
 
-### Optional Supabase database connection check
-
-The app does not use Supabase yet. To test a Supabase PostgreSQL connection without migrating or changing app data, put the database URI from your Supabase project's **Connect** settings in `SUPABASE_DB_URL` in the ignored `.env.local`, then run:
-
-```powershell
-npm run supabase:check
-```
-
-The command loads `.env.local` and `.env` (or uses an already-set process variable), enforces TLS with certificate verification, then runs only `SELECT 1`. It reads `SUPABASE_DB_URL`; a PostgreSQL URI in `SUPABASE_URL` is accepted as a fallback. If verification reports an untrusted certificate chain, download the root certificate from Supabase **Database Settings → SSL Configuration**, set `SUPABASE_DB_CA_CERT` to its local path, and retry. Never disable certificate verification. The command never reads `.env.example`, prints the connection URI, or uses a service-role key. The example file intentionally leaves connection settings blank. Do not commit the real URI or certificate path; rotate the database password if it has been exposed.
+The migration does not copy local users or data. Existing local-auth users must register again. Shared workbook or scraped data is not automatically approved app content.
 
 ## Feature workflow
 

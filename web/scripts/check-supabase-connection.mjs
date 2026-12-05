@@ -45,7 +45,7 @@ export function getCertificateConfigurationError(certificate) {
   return null;
 }
 
-async function main() {
+export async function loadLocalEnvironmentFiles() {
   for (const environmentFile of [".env.local", ".env"]) {
     const environmentPath = resolve(process.cwd(), environmentFile);
     if (!existsSync(environmentPath)) {
@@ -55,44 +55,55 @@ async function main() {
     try {
       process.loadEnvFile(environmentPath);
     } catch {
-      console.error(`Could not load ${environmentFile}. Check its syntax without sharing its contents.`);
-      process.exitCode = 1;
-      return;
+      throw new Error(
+        `Could not load ${environmentFile}. Check its syntax without sharing its contents.`,
+      );
     }
   }
+}
 
-  const connectionString = process.env.SUPABASE_DB_URL || process.env.SUPABASE_URL;
+export function createSupabaseDatabaseClient(environment = process.env) {
+  const connectionString = environment.SUPABASE_DB_URL || environment.SUPABASE_URL;
   const configurationError = getConnectionConfigurationError(connectionString);
   if (configurationError) {
-    console.error(configurationError);
-    process.exitCode = 1;
-    return;
+    throw new Error(configurationError);
   }
 
   let ca;
-  const certificatePath = process.env.SUPABASE_DB_CA_CERT?.trim();
+  const certificatePath = environment.SUPABASE_DB_CA_CERT?.trim();
   if (certificatePath) {
     try {
       ca = readFileSync(resolve(process.cwd(), certificatePath), "utf8");
     } catch {
-      console.error("Could not read SUPABASE_DB_CA_CERT. Check that the local certificate path exists.");
-      process.exitCode = 1;
-      return;
+      throw new Error(
+        "Could not read SUPABASE_DB_CA_CERT. Check that the local certificate path exists.",
+      );
     }
 
     const certificateError = getCertificateConfigurationError(ca);
     if (certificateError) {
-      console.error(certificateError);
-      process.exitCode = 1;
-      return;
+      throw new Error(certificateError);
     }
   }
 
-  const client = new Client({
+  return new Client({
     connectionString,
     connectionTimeoutMillis: 10_000,
     ssl: { rejectUnauthorized: true, ...(ca ? { ca } : {}) },
   });
+}
+
+async function main() {
+  let client;
+  try {
+    await loadLocalEnvironmentFiles();
+    client = createSupabaseDatabaseClient();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : "Could not configure the Supabase database connection.");
+    process.exitCode = 1;
+    return;
+  }
+
   let connected = false;
 
   try {

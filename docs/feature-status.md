@@ -127,19 +127,19 @@ Browser tests used temporary local auth configuration and disposable accounts. T
 
 ## Completed setup task: Supabase connection configuration check
 
-**Status:** In progress — live verification is blocked pending a trusted Supabase root certificate. The connection attempt reached TLS verification but did not complete PostgreSQL authentication.
+**Status:** Complete — the local diagnostic and live Supabase PostgreSQL connection both verified successfully with the project's trusted root certificate.
 **Scope:** Sanitize the Supabase database settings in `web/.env.example` and add a local, server-only command that tests a configured PostgreSQL connection. This is connection diagnostics only; it does not migrate app data, enable Supabase Auth, or connect application features to Supabase.
 
 ### Acceptance criteria
 
 - [x] Keep `.env.example` free of credentials and use only blank settings and safe setup guidance.
-- [x] Read the database URL only from the local process environment or ignored `.env.local`; never read credentials from `.env.example`.
+- [x] Read the database URL only from the local process environment or ignored `.env.local`/`.env`; never read credentials from `.env.example`.
 - [x] Add a command that validates the URL, requires TLS, runs a read-only `SELECT 1`, reports success/failure without printing connection details, and exits nonzero on configuration or connection errors.
 - [x] Add focused tests for missing, malformed, and insecure connection settings.
 - [x] Allow a downloaded Supabase root CA certificate to be configured by local file path while keeping certificate verification enabled.
 - [x] Document setup and the command in the web and Supabase READMEs; explicitly state that application persistence remains SQLite until a separate migration feature.
 - [x] Run targeted tests, lint, type-check, and build after the CA support change.
-- [ ] Retry the live connection with the trusted root certificate; do not disable TLS certificate verification.
+- [x] Retry the live connection with the trusted root certificate; do not disable TLS certificate verification.
 
 ### Completion record
 
@@ -147,11 +147,869 @@ Replaced the populated PostgreSQL URI in `web/.env.example` with a blank, server
 
 Validation run from `web/`:
 
-- `npm run test -- scripts/check-supabase-connection.test.mjs` — passed (4 tests).
+- `npm run test -- scripts/check-supabase-connection.test.mjs` — passed (5 tests).
 - `npm run lint` — passed.
 - `npm run test` — passed (4 test files, 18 tests).
 - `npm run build` — passed.
 - `npm run typecheck` — passed.
-- `npm run supabase:check` — loaded the local `.env` and reached TLS verification, then failed with `SELF_SIGNED_CERT_IN_CHAIN`. Retrying with Node's Windows system CA store produced the same result. No PostgreSQL authentication occurred; a trusted Supabase root certificate is needed to continue.
+- `npm run supabase:check` — passed `SELECT 1` using the PostgreSQL URI and CA path from the ignored local `.env`; TLS certificate verification remained enabled. The initial system trust-store attempt failed with `SELF_SIGNED_CERT_IN_CHAIN`, then succeeded after using the root certificate already present in the project.
 
 The previous example contained a database URI that appeared to include a real credential. It was not used for a connection test. Rotate the Supabase database password before using the project, particularly if the file was shared or pushed.
+
+## In progress: Supabase Auth and application-data migration
+
+**Status:** Implementation, local app configuration, and live database/RLS checks are complete. Unauthenticated protected-route verification passes; the full authenticated browser journey awaits an approved test account. Do not start another feature until this one is finalized.  
+**Scope:** Replace Better Auth and the app-owned local SQLite persistence with Supabase Auth and PostgreSQL for the existing sign-up/sign-in, onboarding, profile, study-plan, availability-block, and study-session data paths. Additive schema changes only; do not delete or overwrite unrelated Supabase data. The user chose a fresh Supabase start and to leave local SQLite files untouched; no local app SQLite database file is currently present. Existing local accounts will need to register again because their credentials and sessions will not be transferred. Do not add new planner features in this migration.
+
+### Acceptance criteria
+
+- [x] Add typed Supabase app-client configuration and sanitized `.env.example` settings; keep the PostgreSQL URL and CA server-only. Safe aliases for the current local variable names are supported, and secret/service-role keys are rejected. Better Auth-only environment variables are removed.
+- [x] Replace Better Auth sign-up, sign-in, sign-out, server-side user verification, and session refresh with Supabase Auth; no local-auth fallback remains.
+- [x] Add a versioned PostgreSQL migration for profiles, plans, availability blocks, and study sessions, with constraints and references to `auth.users`.
+- [x] Enable and test RLS on each user-owned table. Policies scope profiles/plans to `auth.uid()` and child planner items to their owning plan; app clients use no service-role key.
+- [x] Preserve domain validation and atomically create the onboarding profile and first plan in one database RPC.
+- [x] Replace SQLite repositories/call sites with Supabase-backed operations and remove SQLite/Better Auth runtime code and dependencies. Existing local SQLite files remain untouched.
+- [x] Add repository behavior tests and live RLS isolation checks across two identities.
+- [x] Document `.env` settings, migration steps, email callback allow-list, and the lack of local-account migration.
+- [x] Run lint, type-check, all unit tests, production build, and live Supabase/RLS verification.
+- [x] Configure and validate the HTTPS app URL and publishable key in the ignored local environment; verify unauthenticated dashboard redirection and sign-up form rendering in a browser.
+- [ ] Verify signup, email callback, authenticated onboarding, dashboard, and sign-out in a browser using an approved test account.
+
+### Progress and validation record (not finalized)
+
+The app now uses the Supabase SSR browser/server clients, a Next.js 16 `proxy.ts` session refresh, Supabase Auth forms/callback, RLS-backed repositories, and an atomic onboarding RPC. Removed the Better Auth and SQLite packages and runtime files; no local SQLite data was copied or deleted. Safe aliases for `SUPABASE_PROJECT_URL` and `SUPABASE_PUBLISH_EKY` are supported; the generic `PROJECT_KEY` variable is not read or exposed. A real no-session browser check exposed that Supabase reports an expected missing session as an auth error; `getAuthenticatedUser` now returns `null` for that specific case so protected pages can redirect normally, while other auth errors still surface.
+
+Before applying SQL, a read-only schema inventory found only the existing `chunks` and `documents` tables and no matching planner tables or policies. The additive migration applied successfully; a second run reported that the schema was already up to date. The migration adds `user_profiles`, `study_plans`, `availability_blocks`, and `study_sessions` plus private migration tracking. The RLS test passed for two user identities and `anon`, including child ownership, denied writes, duplicate onboarding, and rollback of a failed onboarding profile insert. Test data was created inside a transaction and rolled back.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed.
+- `npm run typecheck` — passed.
+- `npm run test` — passed (9 test files, 25 tests), including missing-session handling.
+- `npm run build` — passed after the local URL was corrected.
+- `npm run supabase:check` — passed (`SELECT 1`) with TLS certificate verification enabled.
+- `npm run supabase:migrate` — passed; schema already up to date.
+- `npm run supabase:rls-test` — passed for two users and `anon`.
+
+Browser verification against the production build confirmed that `/dashboard` redirects an unauthenticated visitor to `/sign-in`, and the sign-up form renders. No signup was submitted: it may create a persistent Supabase user and send a confirmation email. The remaining callback/onboarding/dashboard/sign-out journey needs an approved test account. Do not paste credentials or environment values into chat.
+
+
+## Completed feature: Planner MVP — Availability blocks, study sessions, and workload rules
+
+**Status:** Complete (all unit tests, lint, typecheck, and production build pass; live browser verification awaits `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env.local`).  
+**Scope:** Add user-facing availability block and study-session management for the user's active study plan, backed by isolated typed planner domain rules (`src/features/planner/rules.ts`), Supabase repository support for session status updates, authenticated API routes, and a responsive Planner workspace on `/dashboard`. Keeps recurring shift patterns, automatic multi-week plan generation, and missed-work rescheduling wizards deferred to the next feature.
+
+### Acceptance criteria
+
+- [x] Isolated, pure TypeScript domain functions in `src/features/planner/rules.ts` compute available study minutes, detect overlaps with `shift`/`class`/`busy`/`rest` blocks, warn (non-blocking) when planned session minutes exceed available study minutes, and flag post-shift recovery windows.
+- [x] `src/features/planner/server/repository.ts` supports updating a study session's status (`planned`, `completed`, `partial`, `missed`, `deferred`) and `completedDurationMinutes` (validated `0 <= completed <= planned`, owned by the authenticated user's active plan).
+- [x] Authenticated API routes (`/api/planner/blocks`, `/api/planner/sessions`, `/api/planner/sessions/[id]`) validate origin, JSON body, and Zod schemas at the boundary and return actionable error messages.
+- [x] `/dashboard` displays the user's active plan, non-blocking workload/post-call warnings, availability blocks, and study sessions with forms to add blocks/sessions and update session completion status.
+- [x] Unit tests cover `rules.ts` (overlap, capacity warning, post-call recovery) and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and actual validation results.
+
+### Completion record
+
+Implemented isolated planner rules (`checkSessionPlacement`, `evaluatePlanWorkload`), `updateStudySessionStatus` in the Supabase planner repository, authenticated `/api/planner/*` route handlers, and the `PlannerWorkspace` client component integrated into `/dashboard`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (6 test files, 19 tests, including 4 unit tests in `src/features/planner/rules.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+
+## Completed feature: Planner MVP — Missed-work recovery and session rescheduling
+
+**Status:** Complete.  
+**Scope:** Add user-directed recovery for missed, partial, deferred, or shift-conflicted study sessions without silently deleting work. Includes pure typed recovery/slot-suggestion domain functions (`src/features/planner/recovery.ts`), repository and API support for rescheduling `scheduledAtMs` and `plannedDurationMinutes` via `PATCH /api/planner/sessions/[id]`, and a recovery panel in `PlannerWorkspace` on `/dashboard`. Recurring shift templates and multi-week auto-generation remain deferred.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript functions in `src/features/planner/recovery.ts` identify sessions needing recovery (`missed`, `partial`, `deferred`, or `planned` sessions overlapping blocking blocks / post-shift recovery) and suggest valid free study slots from `study` availability blocks.
+- [x] `updateStudySessionInputSchema` and `updateStudySessionStatus` in `src/features/planner/server/repository.ts` support updating `scheduledAtMs` and `plannedDurationMinutes` alongside `status` and `completedDurationMinutes`, preserving owner/active-plan checks and `0 <= completed <= planned`.
+- [x] `PATCH /api/planner/sessions/[id]` validates and persists rescheduling, shortening, and deferring actions cleanly.
+- [x] `PlannerWorkspace` displays sessions needing recovery with one-click actions to move to a suggested study slot, shorten to remaining minutes, or defer (unschedule).
+- [x] Unit tests cover `recovery.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/missed-work-recovery` to GitHub.
+
+### Completion record
+
+Implemented `findSessionsNeedingRecovery` and `suggestRecoverySlots` in `src/features/planner/recovery.ts`, extended `updateStudySessionInputSchema`, `study_sessions` `Update` types in `database.types.ts`, and `updateStudySessionStatus`, and added the **Needs recovery** panel to `PlannerWorkspace`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (7 test files, 22 tests, including 2 unit tests in `src/features/planner/recovery.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Planner MVP — Today focus view and session timer
+
+**Status:** Complete.  
+**Scope:** Add a dedicated `/today` route and `TodayFocusPanel` showing the user's next study session, active workload/recovery heads-up, today's completion summary, and a start/pause/resume focus timer that records completed or partial study minutes via `PATCH /api/planner/sessions/[id]`. Keeps streaks, energy check-ins, and AI/notes out of this pass.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript helpers in `src/features/planner/today.ts` select the next focus session (`planned`/`partial`, prioritizing earliest scheduled) and compute today's completed/planned session summary.
+- [x] `/today` server route authenticates the user, loads active plan blocks and sessions, and renders `TodayFocusPanel`.
+- [x] `TodayFocusPanel` provides Start, Pause/Resume, Complete, and Save Partial Minutes controls backed by `PATCH /api/planner/sessions/[id]`.
+- [x] `/dashboard` includes a link to `/today` (and `/today` links back to `/dashboard`).
+- [x] Unit tests cover `today.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/today-focus-view` to GitHub.
+
+### Completion record
+
+Implemented `selectNextFocusSession` and `computeTodayProgress` in `src/features/planner/today.ts`, added `TodayFocusPanel` and the `/today` route, and linked `/today` from `/dashboard`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (9 test files, 25 tests, including 2 unit tests in `src/features/planner/today.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Planner MVP — Recurring shift and availability patterns
+
+**Status:** Complete.  
+**Scope:** Add shift presets (morning, evening, night, 24-hour call, custom) and repeat-pattern expansion (`daily`, `weekdays`, `every_n_days`, up to 14 occurrences) for availability blocks. Includes pure typed expansion helpers (`src/features/planner/recurrence.ts`), batch creation endpoint (`POST /api/planner/blocks/batch`), and preset/repeat controls in `PlannerWorkspace`. Keeps automatic study-session generation and Phase 4 content imports out of this feature.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript functions in `src/features/planner/recurrence.ts` expand shift presets (`morning`, `evening`, `night`, `24h_call`, `custom`) and repeat cadences (`daily`, `weekdays`, `every_n_days`) into valid `CreateAvailabilityBlockInput` items (including overnight/24h end-time rollover).
+- [x] `POST /api/planner/blocks/batch` validates origin, JSON, auth, and Zod schema at the boundary and persists 1–14 blocks for the user's active plan.
+- [x] `PlannerWorkspace` allows creating repeated shift/study blocks using presets or custom times.
+- [x] Unit tests cover `recurrence.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/recurring-shifts` to GitHub.
+
+### Completion record
+
+Implemented `SHIFT_PRESETS`, `recurringBlocksInputSchema`, and `expandRecurringBlocks` in `src/features/planner/recurrence.ts`, added `POST /api/planner/blocks/batch`, and added the Single / Repeat / Preset toggle to `PlannerWorkspace`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (10 test files, 28 tests, including 3 unit tests in `src/features/planner/recurrence.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Planner MVP — Recurring shift and availability patterns
+
+**Status:** Complete.  
+**Scope:** Add shift presets (morning, evening, night, 24-hour call, custom) and repeat-pattern expansion (`daily`, `weekdays`, `every_n_days`, up to 14 occurrences) for availability blocks. Includes pure typed expansion helpers (`src/features/planner/recurrence.ts`), batch creation endpoint (`POST /api/planner/blocks/batch`), and preset/repeat controls in `PlannerWorkspace`. Keeps automatic study-session generation and Phase 4 content imports out of this feature.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript functions in `src/features/planner/recurrence.ts` expand shift presets (`morning`, `evening`, `night`, `24h_call`, `custom`) and repeat cadences (`daily`, `weekdays`, `every_n_days`) into valid `CreateAvailabilityBlockInput` items (including overnight/24h end-time rollover).
+- [x] `POST /api/planner/blocks/batch` validates origin, JSON, auth, and Zod schema at the boundary and persists 1–14 blocks for the user's active plan.
+- [x] `PlannerWorkspace` allows creating repeated shift/study blocks using presets or custom times.
+- [x] Unit tests cover `recurrence.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/recurring-shifts` to GitHub.
+
+### Completion record
+
+Implemented `SHIFT_PRESETS`, `recurringBlocksInputSchema`, and `expandRecurringBlocks` in `src/features/planner/recurrence.ts`, added `POST /api/planner/blocks/batch`, and added the Single / Repeat / Preset toggle to `PlannerWorkspace`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (10 test files, 28 tests, including 3 unit tests in `src/features/planner/recurrence.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Planner MVP — Topic coverage and progress summaries
+
+**Status:** Complete.  
+**Scope:** Add a dedicated `/progress` route and `src/features/progress/` module with pure domain aggregation (`model.ts`), server-only Supabase data loading (`server/repository.ts`), and `ProgressOverview` UI showing completion percentage, planned vs. completed minutes, session status breakdown, overdue/upcoming counts, and shift/rest-aware study-day consistency. Keeps exam-level topic hierarchies (Phase 4) out of this pass.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript `computePlanProgress` in `src/features/progress/model.ts` computes completion rate, status breakdown, planned/completed minutes, overdue vs. upcoming counts, and active study-day consistency without penalizing `shift`/`rest` days.
+- [x] Server-only `getActivePlanProgress` in `src/features/progress/server/repository.ts` loads the authenticated user's active plan, blocks, and sessions cleanly.
+- [x] `/progress` renders `ProgressOverview` for authenticated users with an active plan and redirects unauthenticated/non-onboarded users appropriately.
+- [x] `/dashboard` and `/today` link to `/progress`.
+- [x] Unit tests cover `model.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/progress-summaries` to GitHub.
+
+### Completion record
+
+Implemented `computePlanProgress` in `src/features/progress/model.ts`, server-only `getActivePlanProgress` in `src/features/progress/server/repository.ts`, `ProgressOverview` UI, and `/progress` route linked from `/dashboard` and `/today`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (11 test files, 29 tests, including `src/features/progress/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Planner MVP — Automatic study session generation
+
+**Status:** Complete.  
+**Scope:** Add non-destructive automatic study-session generation from user-entered topics into free `study` availability blocks up to `targetDate`, respecting `shift`/`class`/`rest`/`busy` blocks and the 8h post-shift recovery window. Includes pure generator logic (`src/features/planner/generator.ts`), server-only batch persistence (`createStudySessionsBatch` in `server/repository.ts`), `POST /api/planner/sessions/generate` (with `previewOnly` support), and preview/apply controls in `PlannerWorkspace`.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript `generateStudySessionPlan` in `src/features/planner/generator.ts` places topics into free `study` slots, respects `targetDate` and 8h post-shift recovery, never overwrites existing sessions, and returns non-blocking warnings for unscheduled topics.
+- [x] `createStudySessionsBatch` in `src/features/planner/server/repository.ts` persists generated sessions for the authenticated user's active plan.
+- [x] `POST /api/planner/sessions/generate` validates origin, JSON, auth, and Zod schemas, supporting `previewOnly` and persistence modes.
+- [x] `PlannerWorkspace` lets users enter topics, preview generated sessions and workload warnings, and apply them to their plan.
+- [x] Unit tests cover `generator.ts` (shift/post-call avoidance, targetDate cutoff, insufficient capacity warning), and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/auto-plan-generator` to GitHub.
+
+### Completion record
+
+Implemented `generateStudySessionPlan` in `src/features/planner/generator.ts`, `createStudySessionsBatch` in `src/features/planner/server/repository.ts`, `POST /api/planner/sessions/generate`, and the Preview/Apply topic generator UI in `PlannerWorkspace`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (12 test files, 31 tests, including `src/features/planner/generator.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Content Governance — Shared exam and source governance schema
+
+**Status:** Complete.  
+**Scope:** Add the versioned Supabase PostgreSQL schema and RLS policies for shared, admin-reviewed exam/pathway data (`sources`, `exams`, `curriculum_versions`, `topics`, `official_updates`, `publication_reviews`), plus typed Zod models (`src/features/explore/model.ts`) and server-only read queries (`src/features/explore/server/repository.ts`) that return only `published` records with full source provenance. Keeps admin import/publish endpoints (Feature 4) and public `/explore` UI (Feature 5) out of this pass.
+
+### Acceptance criteria
+
+- [x] Versioned migration `web/supabase/migrations/20260308000200_shared_exam_governance.sql` creates `sources`, `exams`, `curriculum_versions`, `topics`, `official_updates`, and `publication_reviews` with provenance, source-type (`official_primary`, `official_mirror`, `trusted_secondary`, `admin_curated`, `unverified`), version, and publication-status constraints.
+- [x] Row Level Security (RLS) allows `anon`/`authenticated` `SELECT` **only** on `published` rows (and never on `unverified` or `draft` rows, nor on `publication_reviews`); writes are restricted to service/admin roles.
+- [x] `web/src/types/database.types.ts` includes all 6 new tables.
+- [x] `web/src/features/explore/model.ts` and `web/src/features/explore/server/repository.ts` (`import "server-only"`) expose `listPublishedExams` and `getPublishedExamDetail` with unit tests.
+- [x] `npm run supabase:migrate`, `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/explore-schema` to GitHub.
+
+### Completion record
+
+Created and applied `web/supabase/migrations/20260308000200_shared_exam_governance.sql`, updated `web/src/types/database.types.ts`, and implemented `src/features/explore/model.ts`, `model.test.ts`, and server-only `src/features/explore/server/repository.ts`.
+
+Validation run from `web/`:
+
+- `node scripts/migrate-supabase.mjs` — applied 1 migration; second run confirmed `Supabase schema is already up to date.`
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (13 test files, 33 tests, including `src/features/explore/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Content Governance — Admin draft, review, publish, and import
+
+**Status:** Complete.  
+**Scope:** Add admin-only draft import and review/publish governance (`src/features/admin/`) with strict provenance validation, duplicate-ID rejection, `unverified`-publication blocking, audit logging into `publication_reviews`, server-only admin Supabase client (`src/lib/supabase/admin.ts`), and authenticated `/api/admin/import` and `/api/admin/publish` endpoints.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript validators in `src/features/admin/model.ts` reject missing provenance, duplicate exam/topic codes within an import batch, and any attempt to publish `unverified` records.
+- [x] Server-only `src/lib/supabase/admin.ts` and `src/features/admin/server/repository.ts` (`import "server-only"`) enforce admin allowlist (`ADMIN_EMAILS`), import records only as `draft`, and record `publication_reviews` audit rows on `approved`/`rejected`/`archived` transitions.
+- [x] `POST /api/admin/import` and `POST /api/admin/publish` validate origin, JSON, auth, admin role, and Zod schemas at the boundary.
+- [x] Unit tests cover `model.ts` (duplicate rejection, provenance validation, unverified publish guard), and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/admin-governance` to GitHub.
+
+### Completion record
+
+Implemented `validateImportBatch` and `assertCanPublish` in `src/features/admin/model.ts`, server-only `createSupabaseAdminClient` in `src/lib/supabase/admin.ts`, `importDraftGovernanceBatch` and `reviewAndPublishEntity` in `src/features/admin/server/repository.ts`, and `/api/admin/import` + `/api/admin/publish`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (14 test files, 36 tests, including 3 unit tests in `src/features/admin/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Content Governance — Public explore and pathway pages
+
+**Status:** Complete.  
+**Scope:** Add public `/explore` and `/explore/[code]` App Router pages backed by `listPublishedExams` and `getPublishedExamDetail` in `src/features/explore/server/repository.ts`. Displays only `published`, non-`unverified` exams, curriculum topics, and official updates with visible student-facing source provenance labels and non-eligibility disclaimers.
+
+### Acceptance criteria
+
+- [x] `/explore` renders published exams with visible provenance labels (`Official source`, `General guidance`, `MedicalTrack reviewed`), version, and a clean empty state when no exams are published.
+- [x] `/explore/[code]` renders published exam details, curriculum topics, and official updates, returning `notFound()` for unpublished or unknown codes.
+- [x] Neither route makes automated eligibility decisions or exposes draft/unverified rows.
+- [x] `/dashboard` (and/or `/`) links to `/explore`.
+- [x] `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/explore-pages` to GitHub.
+
+### Completion record
+
+Implemented `ExamCatalogList`, `/explore`, and `/explore/[code]` backed by `src/features/explore/server/repository.ts`, and added Explore navigation links on `/` and `/dashboard`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (14 test files, 36 tests).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Privacy & Resilience — Account data export and deletion
+
+**Status:** Complete.  
+**Scope:** Add user-controlled account data export (`GET /api/account/export`) and permanent account deletion (`DELETE /api/account`) with explicit `"DELETE"` confirmation, backed by server-only `src/features/account/server/repository.ts` and a `/settings` page linked from `/dashboard`.
+
+### Acceptance criteria
+
+- [x] `src/features/account/model.ts` defines `accountExportSchema` and `deleteAccountInputSchema` (requiring explicit `"DELETE"` confirmation) with unit tests.
+- [x] Server-only `src/features/account/server/repository.ts` (`import "server-only"`) exports only the authenticated user's profile, plans, blocks, and sessions, and deletes the user account via Supabase Admin (`ON DELETE CASCADE`).
+- [x] `GET /api/account/export` and `DELETE /api/account` enforce authentication, origin/JSON checks (for `DELETE`), and `private, no-store` headers.
+- [x] `/settings` provides download-export and confirm-delete controls and is linked from `/dashboard`.
+- [x] `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/account-privacy` to GitHub.
+
+### Completion record
+
+Implemented `accountExportSchema` and `deleteAccountInputSchema` in `src/features/account/model.ts`, server-only `exportUserAccountData` and `deleteUserAccount` in `src/features/account/server/repository.ts`, `/api/account/export`, `DELETE /api/account`, `AccountSettingsPanel`, and `/settings`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (15 test files, 38 tests, including `src/features/account/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Privacy & Resilience — Health check and E2E smoke suite
+
+**Status:** Complete.  
+**Scope:** Add a non-sensitive server health check (`GET /api/health` backed by `src/features/health/server/probe.ts`), Playwright configuration (`web/playwright.config.ts`), and E2E smoke tests (`web/tests/e2e/smoke.spec.ts`) covering public routes, `/api/health`, auth-protected route redirects, and 390px mobile layout checks.
+
+### Acceptance criteria
+
+- [x] Server-only `checkDatabaseHealth` in `src/features/health/server/probe.ts` verifies Supabase connectivity without querying or logging user notes or secrets.
+- [x] `GET /api/health` returns `200` (`{ ok: true, database: "ok" }`) when healthy and `503` on database failure, with `no-store` caching.
+- [x] `web/playwright.config.ts` and `web/tests/e2e/smoke.spec.ts` cover `/`, `/explore`, `/sign-in`, `/api/health`, protected redirects (`/dashboard`, `/today`, `/progress`, `/settings`), and 390px mobile viewport layout.
+- [x] `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/launch-readiness` to GitHub.
+
+### Completion record
+
+Implemented `checkDatabaseHealth` in `src/features/health/server/probe.ts`, `GET /api/health`, `web/playwright.config.ts`, and `web/tests/e2e/smoke.spec.ts`, and added `test:e2e` to `web/package.json` while excluding `tests/e2e/**` from Vitest.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (15 test files, 38 tests).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+- Note: `npm run test:e2e` requires Playwright Chromium browsers (`npx playwright install`) and `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env.local` for live execution.
+
+
+## Completed feature: Academic Layer — Revision queue, weak-topic tracking, and readiness score
+
+**Status:** Complete.  
+**Scope:** Add user-owned `revision_items` persistence with Supabase RLS, pure weak-topic & readiness-score calculation (`src/features/revision/model.ts`), server-only repository (`src/features/revision/server/repository.ts`), authenticated `/api/revision` endpoints, and a `RevisionPanel` integrated into `/progress`.
+
+### Acceptance criteria
+
+- [x] Migration `web/supabase/migrations/20260308000300_revision_items.sql` creates `revision_items` with owner-scoped RLS (`SELECT`, `INSERT`, `UPDATE`, `DELETE`) and updates `database.types.ts`.
+- [x] Pure `deriveWeakTopicsAndReadiness` in `src/features/revision/model.ts` suggests weak-topic revision items from `missed`/`partial` sessions and computes a 0–100 readiness score.
+- [x] Server-only `src/features/revision/server/repository.ts` and `/api/revision` + `/api/revision/[id]` validate origin, JSON, auth, and Zod schemas.
+- [x] `/progress` displays the Readiness Score, suggested weak topics, and interactive revision queue.
+- [x] `npm run supabase:migrate`, `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/revision-readiness` to GitHub.
+
+### Completion record
+
+Implemented `20260308000300_revision_items.sql`, `deriveWeakTopicsAndReadiness` in `src/features/revision/model.ts`, server-only `src/features/revision/server/repository.ts`, `/api/revision` + `/api/revision/[id]`, and `RevisionPanel` on `/progress`.
+
+Validation run from `web/`:
+
+- `node scripts/migrate-supabase.mjs` — applied 1 migration; rerun confirmed `Supabase schema is already up to date.`
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (16 test files, 39 tests, including `src/features/revision/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Planner & Focus — Study streaks, burnout warnings, and alerts centre
+
+**Status:** Complete.  
+**Scope:** Add duty-safe study streak calculation (never penalizing `shift` or `rest` days), burnout risk detection, target-date pressure alerts, and a unified `/alerts` route backed by pure domain logic (`src/features/alerts/model.ts`) and server-only loader (`src/features/alerts/server/repository.ts`).
+
+### Acceptance criteria
+
+- [x] Pure TypeScript `computeStudyStreak` in `src/features/alerts/model.ts` counts consecutive study days without breaking streaks on `shift` or `rest` days.
+- [x] Pure `detectBurnoutAndAlerts` surfaces actionable alerts for burnout risk (heavy combined duty/study load or recent missed-work cluster), target-date pressure, and overdue sessions.
+- [x] Server-only `getAlertsAndStreak` in `src/features/alerts/server/repository.ts` loads the authenticated user's active plan data.
+- [x] `/alerts` renders the streak summary and alerts centre, linked from `/dashboard` and `/today`.
+- [x] Unit tests cover `model.ts` (duty-day streak preservation, burnout detection, target-date alert), and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/streaks-alerts` to GitHub.
+
+### Completion record
+
+Implemented `computeStudyStreak` and `detectBurnoutAndAlerts` in `src/features/alerts/model.ts`, server-only `getAlertsAndStreak` in `src/features/alerts/server/repository.ts`, `AlertsPanel`, and `/alerts`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (17 test files, 41 tests, including `src/features/alerts/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Connected Study Tools — Personal notes and resource library
+
+**Status:** Complete.  
+**Scope:** Add private, user-owned `library_items` (notes, personal books, links, and PDF references) with Supabase RLS, pure validation and filtering (`src/features/library/model.ts`), server-only repository (`src/features/library/server/repository.ts`), authenticated `/api/library` endpoints, and a `/library` workspace linked from `/dashboard`. Keeps binary file uploads/Drive OAuth and Study AI out of this pass.
+
+### Acceptance criteria
+
+- [x] Migration `web/supabase/migrations/20260308000400_study_library.sql` creates `library_items` with owner-scoped RLS (`SELECT`, `INSERT`, `UPDATE`, `DELETE`) and updates `database.types.ts`.
+- [x] Pure schemas and `filterLibraryItems` in `src/features/library/model.ts` validate `note`/`book`/`link`/`pdf_ref` items and filter by search query and type.
+- [x] Server-only `src/features/library/server/repository.ts` and `/api/library` + `/api/library/[id]` enforce owner scoping, origin/JSON checks, and Zod validation.
+- [x] `/library` renders `LibraryWorkspace` and is linked from `/dashboard`.
+- [x] `npm run supabase:migrate`, `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/study-library` to GitHub.
+
+### Completion record
+
+Implemented `20260308000400_study_library.sql`, `src/features/library/model.ts` + `model.test.ts`, server-only `src/features/library/server/repository.ts`, `/api/library` + `/api/library/[id]`, `LibraryWorkspace`, and `/library`.
+
+Validation run from `web/`:
+
+- `node scripts/migrate-supabase.mjs` — applied 1 migration; rerun confirmed `Supabase schema is already up to date.`
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (18 test files, 43 tests, including `src/features/library/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Connected Study Tools — Private PDF and image uploads
+
+**Status:** Complete.  
+**Scope:** Extend the private library with user-owned PDF and study-image uploads, including camera-captured images. Files must be stored in private Supabase Storage paths, with metadata held in the existing library table. This feature does not add Google Drive OAuth, OCR, AI extraction, or offline caching.
+
+### Acceptance criteria
+
+- [x] Add a versioned migration (`20260308000500_library_private_uploads.sql`) for a private storage bucket (`study-library`), storage access policies limited to each authenticated user's folder, and metadata needed to connect a library item to an upload.
+- [x] Validate file type, file size, and ownership at the client/server boundary (`validateLibraryFile`, `src/app/api/library/route.ts`, `LibraryWorkspace`); accept PDFs and common study-image formats only.
+- [x] Provide authenticated upload (`POST /api/library`), secure preview/download access (`GET /api/library/[id]` signed URL), and deletion that removes both the record and its private file (`DELETE /api/library/[id]`).
+- [x] Extend `/library` (`LibraryWorkspace`) with a direct file picker and mobile camera capture (`capture="environment"`) for study images, selected-file summary/removal, and clear empty/loading/error states.
+- [x] Add focused tests for validation and run migration, lint, typecheck, unit tests, and production build before marking complete.
+  - `node scripts/migrate-supabase.mjs` — `Supabase schema is already up to date.`
+  - `npx eslint src/features/library src/features/study-ai src/app/api/library src/app/api/study-ai src/app/library/page.tsx` — passed.
+  - `npm run typecheck` — passed.
+  - `npm run test` — **24/24 test files, 57/57 tests passed** (`src/features/library/model.test.ts` 4/4, including `validateLibraryFile`).
+  - `npm run lint` — passed.
+  - `npm run build` — passed (`next build --webpack`, all 39 routes).
+
+
+## Completed feature: Planner MVP — Day and week calendar view
+
+**Status:** Complete.  
+**Scope:** Add a dedicated `/calendar` route with Day and Week (Mon–Sun) views displaying availability/shift blocks alongside scheduled study sessions, backed by pure grouping helpers (`src/features/planner/calendar.ts`) and server-only loader (`src/features/planner/server/calendar-loader.ts`). Keeps external Google Calendar OAuth sync out of this pass.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript `buildWeekCalendar` in `src/features/planner/calendar.ts` builds a 7-day Mon–Sun grid, groups blocks and scheduled sessions chronologically by day, and separates unscheduled sessions.
+- [x] Server-only `getActivePlanCalendarData` in `src/features/planner/server/calendar-loader.ts` loads the authenticated user's active plan, blocks, and sessions.
+- [x] `CalendarBoard` on `/calendar` supports Week / Day toggle and Previous / Today / Next navigation, and is linked from `/dashboard`.
+- [x] Unit tests cover `calendar.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/calendar-view` to GitHub.
+
+### Completion record
+
+Implemented `buildWeekCalendar` in `src/features/planner/calendar.ts`, server-only `getActivePlanCalendarData` in `src/features/planner/server/calendar-loader.ts`, `CalendarBoard`, and `/calendar`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (19 test files, 44 tests, including `src/features/planner/calendar.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Planner MVP — Day and week calendar view
+
+**Status:** Complete.  
+**Scope:** Add a dedicated `/calendar` route with Day and Week (Mon–Sun) views displaying availability/shift blocks alongside scheduled study sessions, backed by pure grouping helpers (`src/features/planner/calendar.ts`) and server-only loader (`src/features/planner/server/calendar-loader.ts`). Keeps external Google Calendar OAuth sync out of this pass.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript `buildWeekCalendar` in `src/features/planner/calendar.ts` builds a 7-day Mon–Sun grid, groups blocks and scheduled sessions chronologically by day, and separates unscheduled sessions.
+- [x] Server-only `getActivePlanCalendarData` in `src/features/planner/server/calendar-loader.ts` loads the authenticated user's active plan, blocks, and sessions.
+- [x] `CalendarBoard` on `/calendar` supports Week / Day toggle and Previous / Today / Next navigation, and is linked from `/dashboard`.
+- [x] Unit tests cover `calendar.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/calendar-view` to GitHub.
+
+### Completion record
+
+Implemented `buildWeekCalendar` in `src/features/planner/calendar.ts`, server-only `getActivePlanCalendarData` in `src/features/planner/server/calendar-loader.ts`, `CalendarBoard`, and `/calendar`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (19 test files, 44 tests, including `src/features/planner/calendar.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Content Governance — Admin review and publish dashboard (/admin)
+
+**Status:** Complete.  
+**Scope:** Add an authenticated, `ADMIN_EMAILS`-gated `/admin` dashboard (`src/app/admin/page.tsx`, `src/features/admin/components/admin-governance-panel.tsx`) backed by server-only `listAdminGovernanceQueue` in `src/features/admin/server/repository.ts`. Allows authorized admins to import draft JSON batches (`POST /api/admin/import`) and approve/publish, reject, or archive records (`POST /api/admin/publish`).
+
+### Acceptance criteria
+
+- [x] `listAdminGovernanceQueue` in `src/features/admin/server/repository.ts` (`import "server-only"`) returns sources and exams with provenance and publication status for admin review.
+- [x] `/admin` verifies authentication and `isAdminEmail(user.email)` on the server, denying non-admin users without exposing admin records or service-role credentials.
+- [x] `AdminGovernancePanel` supports importing a JSON draft batch and approving, rejecting, or archiving exams and sources via `/api/admin/import` and `/api/admin/publish`.
+- [x] `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/admin-ui` to GitHub.
+
+### Completion record
+
+Implemented `listAdminGovernanceQueue` in `src/features/admin/server/repository.ts`, `AdminGovernancePanel`, and `/admin` gated by `ADMIN_EMAILS`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (19 test files, 44 tests).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Academic Layer — PRP merit calculator and official updates feed
+
+**Status:** Complete.  
+**Scope:** Add a pure PRP/CIP 30-mark merit calculator (`src/features/merit/model.ts`), server-only `listPublishedOfficialUpdates` (`src/features/merit/server/repository.ts`), and a public `/updates` page (`src/app/updates/page.tsx`) linked from `/explore` and `/dashboard`. Clearly labels the calculator as a reference estimate and never promises selection.
+
+### Acceptance criteria
+
+- [x] Pure `calculatePrpMerit` in `src/features/merit/model.ts` validates bounded inputs (MDCAT 0–2, MBBS/BDS 0–100%, positions 0–3, house job 0–5, FCPS-I/JCAT 0–5) and returns a 0–30 score with itemized breakdown.
+- [x] Server-only `listPublishedOfficialUpdates` in `src/features/merit/server/repository.ts` returns only `published` rows from `official_updates`.
+- [x] `/updates` renders published official updates and the interactive `PrpMeritCalculator` with provenance/disclaimer notes.
+- [x] Unit tests cover `merit/model.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/merit-updates` to GitHub before starting Study AI.
+
+### Completion record
+
+Implemented `calculatePrpMerit` in `src/features/merit/model.ts`, server-only `listPublishedOfficialUpdates` in `src/features/merit/server/repository.ts`, `PrpMeritCalculator`, and `/updates`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (20 test files, 46 tests, including `src/features/merit/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Connected Study Tools — Selected-context Study AI
+
+**Status:** Complete.  
+**Scope:** Add online-only, user-selected-context Study AI (`explain`, `summarize`, `quiz_me`, `convert_to_plan`) bounded to a max 4,000-character excerpt (`src/features/study-ai/model.ts`), server-only Gemini API adapter (`src/features/study-ai/server/provider.ts`), authenticated `POST /api/study-ai`, and an interactive Study AI panel on `/library`.
+
+### Acceptance criteria
+
+- [x] Pure `studyAiRequestSchema` and `buildStudyAiPrompt` in `src/features/study-ai/model.ts` enforce bounded excerpts (1–4,000 chars) and study-only (non-clinical) system instructions.
+- [x] Server-only `src/features/study-ai/server/provider.ts` (`import "server-only"`) reads `GEMINI_API_KEY` strictly on the server and returns an actionable error if unconfigured.
+- [x] `POST /api/study-ai` enforces origin, JSON, auth, and Zod validation.
+- [x] `LibraryWorkspace` on `/library` lets users select a note/excerpt and run `Explain`, `Summarize`, `Quiz me`, or `Convert to plan`.
+- [x] Unit tests cover `study-ai/model.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/study-ai` to GitHub.
+
+### Completion record
+
+Implemented `studyAiRequestSchema` and `buildStudyAiPrompt` in `src/features/study-ai/model.ts`, server-only `runSelectedContextStudyAi` in `src/features/study-ai/server/provider.ts`, `POST /api/study-ai`, and `StudyAiPanel` on `/library`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (21 test files, 48 tests, including `src/features/study-ai/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Academic Layer — Official sample and past-paper directory (/papers)
+
+**Status:** Complete  
+**Scope:** Add a governed `sample_papers` table with RLS (`published` & non-`unverified` public reads only), pure filtering/provenance models (`src/features/papers/model.ts`), server-only `listPublishedSamplePapers` (`src/features/papers/server/repository.ts`), and a public `/papers` directory linked from `/explore` and `/dashboard`. Stores reviewed metadata and links only (never copies third-party Q-bank questions).
+
+### Acceptance criteria
+
+- [x] Migration `web/supabase/migrations/20260308000700_official_sample_papers.sql` creates `sample_papers` with RLS (`publication_status = 'published' AND source_type <> 'unverified'`) and updates `database.types.ts`.
+- [x] Pure `filterSamplePapers` in `src/features/papers/model.ts` filters by exam code and paper kind (`official_sample`, `official_blueprint`, `past_paper_link`, `ospe_guide`).
+- [x] Server-only `listPublishedSamplePapers` in `src/features/papers/server/repository.ts` returns only published, non-unverified records.
+- [x] `/papers` renders `PapersDirectory` with visible provenance labels and is linked from `/explore` and `/dashboard`.
+- [x] `npm run supabase:migrate`, `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+  - `node scripts/migrate-supabase.mjs` — applied 1 migration; rerun confirmed `Supabase schema is already up to date.`
+  - `npm run lint` — passed.
+  - `npm run typecheck` — passed.
+  - `npm run test` — **22/22 test files, 49/49 tests passed** (`src/features/papers/model.test.ts` passed; baseline `src/features/onboarding/server/repository.test.ts` updated for the 6 nullable personalisation fields added in `20260308000600_profile_personalisation.sql`).
+  - `npm run build` — passed (`/papers` built cleanly).
+
+
+## Completed feature: Connected Study Tools — OCR & Permitted PDF Search (F09)
+
+**Status:** Complete.  
+**Scope:** Add explicit user-triggered OCR for private uploaded PDFs and study images (`POST /api/study-ai/ocr`), editable extracted-text correction saved back to `library_items` (`PATCH /api/library/[id]`), and permitted selected-file search (`search_selected_file` action in Study AI + local passage search helper in `src/features/study-ai/model.ts`), wired into `/library`. OCR runs only on explicit user action for the authenticated owner's private file and never auto-saves without review.
+
+### Acceptance criteria
+
+- [x] `src/features/study-ai/model.ts` supports `search_selected_file`, `ocrRequestSchema`, and pure `searchSelectedStudyText` for finding matching passages inside user-selected file text.
+- [x] `src/features/study-ai/server/provider.ts` adds server-only `runLibraryFileOcr` using `GEMINI_API_KEY` (`gemini-2.5-flash`) on base64 bytes downloaded from the owner's private `study-library` bucket via `POST /api/study-ai/ocr`.
+- [x] `src/features/library/server/repository.ts` adds `getOwnedLibraryFile` and `updateLibraryItemContent`, exposed via `PATCH /api/library/[id]` for saving user-corrected extracted text.
+- [x] `/library` (`LibraryPageClient`, `LibraryWorkspace`, `StudyAiPanel`) supports explicit "Extract text (OCR)" on uploaded files, inline text correction & save, "Use in Study AI", and searching within a selected file's saved/extracted text.
+- [x] Full-repo `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+  - `npx eslint src/features/study-ai src/features/library src/app/api/study-ai src/app/api/library src/app/library/page.tsx` — passed (0 errors).
+  - `npm run lint` — passed.
+  - `npm run typecheck` — passed.
+  - `npm run test` — **23/23 test files, 54/54 tests passed** (`src/features/study-ai/model.test.ts` 3/3, `src/features/library/model.test.ts` 3/3).
+  - `npm run build` — passed (`next build --webpack`, all 39 routes). The stable webpack builder is now the project build command because the installed Node 26 runtime cannot safely use Turbopack's child-process worker strategy in this environment.
+
+
+## Completed feature: Planner MVP — Month view on /calendar (F07)
+
+**Status:** Complete (targeted lint, typecheck, and unit tests pass; full-repo `lint`/`build` remain blocked on unrelated untracked `/practice` draft files).  
+**Scope:** Extend `/calendar` (`src/features/planner/calendar.ts` and `src/features/planner/components/calendar-board.tsx`) with a Mon–Sun Month calendar view, month navigation (`Prev`/`Today`/`Next`), and day drill-down, sharing the grouping helper with Week/Day views.
+
+### Acceptance criteria
+
+- [x] `src/features/planner/calendar.ts` adds `buildMonthCalendar` and `shiftMonthAnchorMs` using a shared day-bucket grouping helper (`populateDayBuckets`).
+- [x] `src/features/planner/components/calendar-board.tsx` adds a `Month` view toggle alongside `Week` and `Day`, renders the Mon–Sun month grid with availability/shift blocks and study sessions, and allows clicking any day to open its Day view.
+- [x] `src/features/planner/calendar.test.ts`, `npx eslint`, `npm run typecheck`, and `npm run test` pass.
+  - `npx eslint src/features/planner/calendar.ts src/features/planner/calendar.test.ts src/features/planner/components/calendar-board.tsx` — passed.
+  - `npm run typecheck` — passed.
+  - `npm run test` — **24/24 test files, 58/58 tests passed** (`src/features/planner/calendar.test.ts` 2/2).
+
+
+## Completed feature: Infrastructure & Alerts — Primary Resend email setup
+
+**Status:** Complete (targeted lint, typecheck, and unit tests pass; full-repo `lint`/`build` remain blocked on unrelated untracked `/practice` draft files).  
+**Scope:** Configure Resend as the server-only primary transactional email adapter (`src/lib/email/model.ts`, `src/lib/email/resend.ts`), document blank env placeholders in `.env.example`, and wire an authenticated `POST /api/alerts/email` digest trigger in `/alerts` (`EmailDigestButton`) that sends only to the signed-in user's own verified email.
+
+### Acceptance criteria
+
+- [x] `web/.env.example` documents `RESEND_API_KEY` and `RESEND_FROM_EMAIL` (blank placeholders, no secrets).
+- [x] `src/lib/email/model.ts` validates email payloads and resolves Resend config (`RESEND_API_KEY`/`resend_api_key`, `RESEND_FROM_EMAIL`/`FROM_EMAIL`) with unit tests in `src/lib/email/model.test.ts`.
+- [x] `src/lib/email/resend.ts` (`import "server-only"`) sends transactional emails via Resend REST API with HTML escaping.
+- [x] `POST /api/alerts/email` and `EmailDigestButton` in `/alerts` let an authenticated user send their own streak & alerts digest to their account email.
+- [x] `npx eslint`, `npm run typecheck`, and `npm run test` pass.
+  - `npx eslint src/lib/email src/app/api/alerts/email/route.ts src/features/alerts/components/email-digest-button.tsx src/features/alerts/components/alerts-panel.tsx` — passed.
+  - `npm run typecheck` — passed.
+  - `npm run test` — **25/25 test files, 61/61 tests passed** (`src/lib/email/model.test.ts` 3/3).
+
+
+## Completed feature: Architecture & UX — Route groups and shared navigation shell
+
+**Status:** Complete (targeted lint, Next typegen, typecheck, and unit tests pass; full-repo `lint`/`build` remain blocked on unrelated untracked `/practice` draft files).  
+**Scope:** Organize `web/src/app/` into Next.js App Router route groups (`(public)`, `(auth)`, `(app)`, `(admin)`) without changing any URL paths, and introduce shared navigation shells (`src/components/layout/app-shell.tsx` and `src/components/layout/public-header.tsx`) to eliminate per-page navigation clutter. Untracked draft routes (`practice/`, `flashcards/`) are left untouched.
+
+### Acceptance criteria
+
+- [x] `src/components/layout/app-shell.tsx` provides a responsive sidebar/top-nav shell with active-route highlighting for authenticated `(app)` pages.
+- [x] `src/components/layout/public-header.tsx` provides a shared header for `(public)` pages (`/`, `/explore`, `/papers`, `/updates`).
+- [x] Tracked routes are organized under `(public)/`, `(auth)/`, `(app)/`, and `(admin)/` with all existing URLs preserved (`/dashboard`, `/today`, `/calendar`, `/progress`, `/alerts`, `/library`, `/settings`, `/explore`, `/papers`, `/updates`, `/admin`, `/sign-in`, `/sign-up`, `/onboarding`).
+- [x] Targeted `npx eslint`, `npx next typegen`, `npm run typecheck`, and `npm run test` pass.
+  - `npx eslint src/components/layout "src/app/(public)" "src/app/(auth)" "src/app/(app)" "src/app/(admin)"` — passed.
+  - `npx next typegen` — passed.
+  - `npm run typecheck` — passed.
+  - `npm run test` — **25/25 test files, 61/61 tests passed**.
+
+
+## Completed setup task: Development seed credentials (`npm run supabase:seed`)
+
+**Status:** Complete.  
+**Scope:** Added an idempotent, non-production seed script (`web/scripts/seed-dev-user.mjs`, exposed via `npm run supabase:seed`) that creates or updates a confirmed Supabase Auth learner account (`SEED_USER_EMAIL`, defaulting to `dev.learner@medicaltrack.local`, with `SEED_USER_PASSWORD` or a runtime-generated password), completes onboarding via `public.complete_onboarding`, and seeds `[DEV SEED]` availability blocks and study sessions. No secrets are committed to source control or documentation.
+
+### Acceptance criteria
+
+- [x] `web/scripts/seed-dev-user.mjs` refuses `NODE_ENV=production`, creates/updates a confirmed `auth.users` + `auth.identities` account, and seeds `[DEV SEED]` planner records idempotently.
+- [x] `web/package.json` exposes `npm run supabase:seed` and `web/.env.example` documents optional `SEED_USER_EMAIL` / `SEED_USER_PASSWORD` overrides.
+- [x] `npm run supabase:seed` executed against the configured Supabase database and verified live `supabase.auth.signInWithPassword` login.
+
+
+## Completed feature: UI & Backend Parity — Practice submit, Flashcards delete, Settings profile & health, Library preview & AI-to-session
+
+**Status:** Complete.  
+**Scope:** Closed all remaining backend-vs-UI gaps across `/practice`, `/flashcards`, `/settings`, `/library`, `/admin`, and `AppShell`, and resolved the `/practice` lint and build errors so full-repo checks pass cleanly.
+
+### Acceptance criteria
+
+- [x] `PracticeWorkspace` fixes `react-hooks/set-state-in-effect`, wires `POST /api/practice/[attemptId]/submit`, and moves `/practice` and `/flashcards` into `(app)/`.
+- [x] `DELETE /api/flashcards/[id]` and a `Delete card` button are wired in `FlashcardWorkspace`.
+- [x] `PATCH /api/account` (`updateUserProfile`) and `AccountSettingsPanel` allow editing study stage and personalisation preferences plus checking `/api/health`.
+- [x] `LibraryWorkspace` supports inline image/PDF preview (`/api/library/[id]`), `StudyAiPanel` supports saving a 45m study session (`POST /api/planner/sessions`), and `AppShell` links `/flashcards`, `/practice`, and `/admin`.
+- [x] Full-repo `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+  - `npm run lint` (`eslint`) — passed.
+  - `npm run typecheck` (`tsc --noEmit`) — passed.
+  - `npm run test` — **25/25 test files, 61/61 tests passed**.
+  - `npm run build` (`next build --webpack`) — passed (40/40 pages generated, including `/practice` and `/flashcards`).
+
+
+## Completed feature: UI Foundation — Public landing page and dashboard
+
+### Acceptance criteria
+
+- [x] The public landing page communicates MedicalTrack's study-planning purpose and provides sign-up, sign-in, and resource navigation.
+- [x] The dashboard removes duplicate navigation and prioritizes the active plan, saved plans, and useful planner actions without changing planner behavior.
+- [x] Public and dashboard layouts remain responsive and use semantic landmarks, active-route indicators, and keyboard focus styles.
+- [x] Tailwind utility styles are present in production CSS and visibly applied to the public and authenticated shells.
+- [x] Full-repo lint, typecheck, unit tests, and production build pass; browser checks cover the public mobile menu, narrow layout, and protected dashboard redirect.
+
+**Completion record:** Added the Tailwind v4 PostCSS integration after browser inspection found production pages had font CSS but no generated utility styles. Refined the public landing page, dashboard hierarchy, responsive navigation, saved-plan presentation, and reduced the public header's pathname-dependent state reset to derived state. Added a Suspense boundary for `usePathname()` so dynamic public routes build correctly.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed.
+- `npm run typecheck` — passed.
+- `npm run test` — **27/27 test files, 68/68 tests passed**.
+- `npm run build` — passed; 50 routes generated, including `/explore/[code]`.
+- Integrated browser check on the production preview — mobile width 390px showed no horizontal overflow; public menu opened, navigated to `/explore`, and closed; unauthenticated `/dashboard` redirected to `/sign-in`.
+- `npm run test:e2e -- --grep "renders landing page"` — could not launch because the Playwright Chromium executable is not installed. The corresponding route and responsive checks were performed in the integrated browser.
+
+
+## Active feature: Practice UX — MCQ selection to flashcard review
+
+**Status:** Implementation complete; pending Supabase migration application and authenticated attempt verification.  
+**Scope:** Make `/practice` the practice setup/selection step and `/flashcards` the sequential MCQ card experience after a practice is started. A card shows one reviewed question at a time with answer choices and navigation. Do not mix in manually authored front/back flashcards; do not alter question publication or rights-review policy.
+
+### Acceptance criteria
+
+- [x] `/practice` starts an attempt using the existing mode, question-count, and timed-duration choices, then opens the attempt in `/flashcards`.
+- [x] `/flashcards` loads only the signed-in user's selected attempt, presents one MCQ per card, restores saved selections, and supports Previous/Next without losing answers. Navigating back to the cards entry restores the user's latest in-progress attempt.
+- [x] Practice/review answers show clear correctness and explanation after selection; timed attempts do not receive answer feedback before submission. Final results use server answer data and show the score, each correct answer, and its explanation.
+- [x] Loading, empty-question-bank, expired-attempt, save-answer, submit, and retry errors have explicit UI states; attempt order and saved answers survive refresh/navigation.
+- [x] Focused tests cover MCQ payloads without answer keys, timed-answer persistence, restored answer/order state, result scoring, and card-navigation boundaries. Published/rights-approved question filtering remains enforced by the existing database RLS policy. Lint, typecheck, unit tests, production build, and a signed-out browser route check pass.
+
+After this flow is finalized, continue the UI audit with the dedicated Study AI entry and Library-to-AI document-context handoff, then review the remaining tabs one at a time.
+
+### Implementation and validation record
+
+Added `/api/practice/[attemptId]` retrieval, latest-attempt recovery, ordered question persistence, answer saving, and server-generated results. The `/flashcards` route now renders only the MCQ attempt cards; manually authored front/back-card UI was removed while existing data and API records were left intact. Correct-answer and explanation columns are no longer selectable by authenticated clients; feedback is returned through an owner-scoped function only after a practice/review answer or attempt submission.
+
+Validation from `web/`:
+
+- `npm run lint` — passed.
+- `npm run typecheck` — passed.
+- `npm run test` — **28/28 test files, 75/75 tests passed**.
+- `npm run build` — passed; 50 routes generated, including `/api/practice/[attemptId]` and `/flashcards`.
+- Integrated production-browser check — signed-out `/flashcards` redirected to `/sign-in`. Authenticated attempt interactions and live database RLS behavior were not browser/integration-tested in this pass.
+- Migration `20261207001100_practice_attempt_cards_and_answer_visibility.sql` — added but not applied to the configured Supabase database. Apply migrations before using/deploying this flow; the migration command applies every pending migration, so database execution was left for an explicitly approved environment.
+
+
+## Completed feature: F01 — Qualification-aware onboarding completion
+
+**Status:** Complete.  
+
+**Scope:** Complete the remaining F01 product contract without publishing unreviewed exam or curriculum data. Add stage-aware, optional onboarding questions; persist every profile stage change as private history; and let an authenticated user create, view, activate, and archive multiple personal study plans while exactly one remains active. This feature excludes shared curriculum selection (F02), automatic planning (F04), and browser testing that requires an externally approved account.
+
+### Acceptance criteria
+
+- [x] The onboarding form validates stage-specific optional details, includes all supported private preference fields, and lets uncertain users continue without a target exam or date.
+- [x] A versioned migration adds owner-scoped profile-stage history and preserves existing profiles; RLS prevents cross-user reads or writes.
+- [x] A user can safely update their stage and preferences after onboarding; changes create an immutable private history record with no personally sensitive notes.
+- [x] A user can create a new plan, activate one saved plan, and archive a plan; ownership is enforced and no more than one active plan exists per user.
+- [x] API boundaries validate origin, JSON, authentication, and input; UI has loading, empty, success, and actionable error states.
+- [x] Focused unit/repository tests cover uncertain onboarding, conditional data validation, history, plan activation/archive edge cases, and owner isolation assumptions. Run migration, lint, typecheck, unit tests, and production build before marking complete.
+
+### Completion record
+
+Applied `20261205000900_qualification_aware_onboarding.sql`, adding owner-scoped immutable stage history and atomic active-plan switching. Added validated profile updates, saved-plan create/activate/archive routes, and dashboard controls. Active plans cannot be archived; archived plans cannot be reactivated; and all plan operations remain owner-scoped.
+
+Validation run from `web/`:
+
+- `npm run supabase:migrate` — applied the F01 migration.
+- `npm run lint` — passed.
+- `npm run typecheck` — passed.
+- `npm run test` — passed (26 test files, 63 tests).
+- `npm run build` — passed (`next build --webpack`, 40 routes).
+
+
+## Completed feature: F02 — Governed curriculum and private topic overlays
+
+**Status:** Complete.  
+**Scope:** Preserve the existing source-reviewed shared exam/curriculum hierarchy and public read gating, while adding owner-scoped private custom topics for a learner's own plan. This does not publish FCPS Part-I detail, infer official curriculum, or alter review-controlled shared data.
+
+### Acceptance criteria
+
+- [x] Shared curriculum remains versioned and public reads remain limited to published, non-unverified records.
+- [x] Private topics are stored separately from shared curriculum with owner-only RLS and optional plan association.
+- [x] Authenticated API validation prevents unauthenticated/cross-origin/invalid private-topic writes.
+- [x] Planner UI identifies saved topics as private and non-official, with success and error feedback.
+- [x] Run migration, lint, typecheck, unit tests, and production build before completion.
+
+### Completion record
+
+Applied `20261206001000_private_custom_topics.sql`; added `user_topics` with owner-only RLS, Zod validation, an authenticated `POST /api/topics` boundary, and a clearly labelled personal-topic control in the planner. Shared governance tables and published Explore reads remain unchanged.
+
+Validation run from `web/`:
+
+- `npm run supabase:migrate` — applied the F02 migration.
+- `npm run lint` — passed.
+- `npm run typecheck` — passed.
+- `npm run test` — passed (27 test files, 65 tests).
+- `npm run build` — passed (`next build --webpack`, 42 routes).
+
+
+## Completed feature: F04 — Weekly Review & Recovery Choice Tracking
+
+**Status:** Complete.  
+**Scope:** Add pure `buildWeeklyReviewSummary` and recovery-choice tracking (`accepted` / `edited` / `dismissed`) in `src/features/planner/recovery.ts`, support extending a plan's target date via `PATCH /api/planner/plans/[id]`, and surface a Weekly Review + recovery-choice UI in `PlannerWorkspace`.
+
+### Acceptance criteria
+
+- [x] `src/features/planner/recovery.ts` adds `buildWeeklyReviewSummary` and `summarizeRecoveryChoices` with unit tests in `recovery.test.ts`.
+- [x] `PATCH /api/planner/plans/[id]` updates `target_date` for the authenticated owner's study plan.
+- [x] `PlannerWorkspace` renders the Weekly Review summary, target-date extension control, and accept/edit/dismiss recovery choice tracking.
+- [x] `npx eslint`, `npm run typecheck`, and `npm run test` pass (`27/27 test files, 67/67 tests passed`).
+
+
+## Completed feature: F05 — Sustainable Consistency: Energy Check-In & Partial Follow-Up (/today)
+
+**Status:** Complete.  
+**Scope:** Reframe `/today` and `/alerts` around sustainable consistency (keeping streaks secondary), add an optional energy check-in (`low` / `steady` / `high`) with gentle pacing guidance, and offer a one-click small follow-up session (`POST /api/planner/sessions`) whenever a user marks a session `partial`.
+
+### Acceptance criteria
+
+- [x] `TodayFocusPanel` includes an optional energy check-in (`low` / `steady` / `high`) and sustainable-consistency framing.
+- [x] Marking a session `partial` in `TodayFocusPanel` offers a one-click follow-up session for the remaining minutes (capped at a gentle 30m step).
+- [x] `npx eslint`, `npm run typecheck`, and `npm run test` pass (`27/27 test files, 67/67 tests passed`).
+
+
+## Completed feature: F06 — Transparent Readiness & Weak-Topic Explanations (/progress)
+
+**Status:** Complete.  
+**Scope:** Explicitly label the readiness score on `/progress` as a personal planning signal (not an exam-pass probability or guarantee), and display transparent "Why this is suggested" explanations on weak-topic and revision items.
+
+### Acceptance criteria
+
+- [x] `RevisionPanel` labels Readiness as a personal planning signal with a clear non-guarantee note.
+- [x] `RevisionPanel` renders a "Why this is suggested" explanation for each revision/weak-topic item (based on confidence rating, missed/partial history, or manual addition).
+- [x] `npx eslint`, `npm run typecheck`, and `npm run test` pass (`27/27 test files, 67/67 tests passed`).
+
+
+## Completed feature: F07 — Notification Preferences & Quiet Hours (/alerts)
+
+**Status:** Complete.  
+**Scope:** Add pure `notificationPreferencesSchema` and `isWithinQuietHours` in `src/features/alerts/model.ts` with unit tests, and add a Notification Preferences & Quiet Hours panel in `/alerts` (`AlertsPanel`) before enabling recurring reminders or external calendar integrations.
+
+### Acceptance criteria
+
+- [x] `src/features/alerts/model.ts` defines `notificationPreferencesSchema` and `isWithinQuietHours` (handling overnight windows like 22:00–07:00) with unit tests in `model.test.ts`.
+- [x] `AlertsPanel` renders a Notification Preferences & Quiet Hours control panel (`QuietHoursPanel`).
+- [x] `npx eslint`, `npm run typecheck`, and `npm run test` pass (`27/27 test files, 68/68 tests passed`).
+
+
+## Completed feature: F09 / F10 / F12 / F15 — AI Safety, Rate Limits & Provenance Hardening
+
+**Status:** Complete.  
+**Scope:** Add per-user rate limiting on `/api/study-ai` and `/api/study-ai/ocr`, surface explicit study-only privacy & clinical-disclaimer notices in `StudyAiPanel`, and prominently display source, version/effective date, review date, and estimate disclaimers on `/explore/[code]` and `/updates`.
+
+### Acceptance criteria
+
+- [x] Per-user rate limiter (`checkStudyAiRateLimit`) protects `/api/study-ai` and `/api/study-ai/ocr` (`429` + `Retry-After`).
+- [x] `StudyAiPanel` displays an explicit AI-use privacy notice and study-support-only disclaimer.
+- [x] `/explore/[code]` and `/updates` prominently display source, version/effective date, review date, and estimate disclaimers.
+- [x] Full-repo `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.

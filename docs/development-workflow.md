@@ -2,7 +2,7 @@
 
 ## Local setup
 
-Requirements: a current Node.js LTS release and npm.
+Requirements: Node.js 22 or later and npm.
 
 ```powershell
 cd web
@@ -10,13 +10,24 @@ npm install
 Copy-Item .env.example .env.local
 ```
 
-Before running the app, set `BETTER_AUTH_SECRET` in `.env.local` to a new random value of at least 32 characters. Generate one with `node -p "require('node:crypto').randomBytes(32).toString('base64url')"` and paste it into the local file. Keep `BETTER_AUTH_URL` on a loopback origin, normally `http://localhost:3000`.
+Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in the ignored environment file for app Auth and Data API requests. For schema work, also set the server-only `SUPABASE_DB_URL` and optional `SUPABASE_DB_CA_CERT`. For server-only Study AI/OCR and Resend email digests, set `GEMINI_API_KEY`, `RESEND_API_KEY`, and `RESEND_FROM_EMAIL` in your ignored `.env` / `.env.local` file. The app URL is the HTTPS Supabase project API URL; it is not the PostgreSQL connection URI. Never add a service-role key or API secret to client code or browser configuration.
+For compatibility, `SUPABASE_PROJECT_URL` and `SUPABASE_PUBLISH_EKY` are accepted aliases; only a recognized publishable/anon key can be exposed. A generic `PROJECT_KEY` is not used.
+Set the public values before starting Next.js because `NEXT_PUBLIC_` variables are embedded into the client bundle at build time.
+
+Configure Supabase Auth's redirect allow-list for the local callback URL `http://localhost:3000/auth/callback`. For hosted projects with email confirmation enabled, confirm that the email template redirects to this callback.
 
 ```powershell
+npm run supabase:check
+npm run supabase:migrate
+npm run supabase:rls-test
+npm run supabase:seed
+npm run supabase:seed:catalog
 npm run dev
 ```
 
-The planner and local-auth data layer uses `better-sqlite3` with a separate local-only file at `web/data/medicaltrack-dev.sqlite`. It is created when server-side persistence is first opened. Never point app code at the generated scraper corpus database. SQLite-backed user data and local authentication must not be deployed. Supabase Auth, PostgreSQL, and tested RLS are required before production or multi-user use. Never commit real `.env` files or credentials.
+`supabase:migrate` applies versioned SQL migrations using a TLS-verified server-side database connection. `supabase:rls-test` verifies two-user row isolation and anonymous denial in a transaction that rolls back. The app itself uses Supabase Auth SSR cookies and the publishable key; PostgreSQL row access is enforced by RLS.
+
+Better Auth and local SQLite runtime code have been removed. Any existing local SQLite files are intentionally left untouched and are not imported. The scraper corpus database remains separate and must never be used for app persistence. Do not copy unreviewed workbook or scraped facts into published content.
 
 ## Available checks
 
@@ -29,7 +40,7 @@ npm run test
 npm run build
 ```
 
-Use the smallest relevant check while implementing, then run all four before finalizing a feature. Browser tests should be added for user journeys where UI behavior or authorization boundaries warrant them.
+Use the smallest relevant check while implementing, then run all four before finalizing a feature. Browser checks should cover user journeys and authorization boundaries where practical.
 
 ## Feature gate (required)
 
