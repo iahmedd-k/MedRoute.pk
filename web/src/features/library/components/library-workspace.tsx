@@ -262,6 +262,11 @@ export function LibraryWorkspace({
                   Open resource ↗
                 </a>
               )}
+              {item.storagePath && (
+                <a href={`/api/library/${item.id}`} className="mt-2 ml-3 inline-block text-xs font-semibold text-teal-800 hover:underline">
+                  Open private file ↗
+                </a>
+              )}
             </li>
           ))}
         </ul>

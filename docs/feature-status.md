@@ -672,3 +672,28 @@ Validation run from `web/`:
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (19 test files, 44 tests).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Academic Layer — PRP merit calculator and official updates feed
+
+**Status:** Complete.  
+**Scope:** Add a pure PRP/CIP 30-mark merit calculator (`src/features/merit/model.ts`), server-only `listPublishedOfficialUpdates` (`src/features/merit/server/repository.ts`), and a public `/updates` page (`src/app/updates/page.tsx`) linked from `/explore` and `/dashboard`. Clearly labels the calculator as a reference estimate and never promises selection.
+
+### Acceptance criteria
+
+- [x] Pure `calculatePrpMerit` in `src/features/merit/model.ts` validates bounded inputs (MDCAT 0–2, MBBS/BDS 0–100%, positions 0–3, house job 0–5, FCPS-I/JCAT 0–5) and returns a 0–30 score with itemized breakdown.
+- [x] Server-only `listPublishedOfficialUpdates` in `src/features/merit/server/repository.ts` returns only `published` rows from `official_updates`.
+- [x] `/updates` renders published official updates and the interactive `PrpMeritCalculator` with provenance/disclaimer notes.
+- [x] Unit tests cover `merit/model.ts`, and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/merit-updates` to GitHub before starting Study AI.
+
+### Completion record
+
+Implemented `calculatePrpMerit` in `src/features/merit/model.ts`, server-only `listPublishedOfficialUpdates` in `src/features/merit/server/repository.ts`, `PrpMeritCalculator`, and `/updates`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (20 test files, 46 tests, including `src/features/merit/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).

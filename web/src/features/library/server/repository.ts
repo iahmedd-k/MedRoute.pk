@@ -165,3 +165,25 @@ export async function deleteLibraryItem(
     if (storageError) throw new Error(`Library record was deleted, but its file could not be removed: ${storageError.message}`);
   }
 }
+
+export async function createLibraryFileUrl(
+  supabase: LibraryClient,
+  ownerUserId: string,
+  itemId: string,
+): Promise<string> {
+  const validOwner = uuidSchema.parse(ownerUserId);
+  const validId = uuidSchema.parse(itemId);
+  const { data, error } = await supabase
+    .from("library_items")
+    .select("storage_path")
+    .eq("id", validId)
+    .eq("owner_user_id", validOwner)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load library file: ${error.message}`);
+  if (!data?.storage_path) throw new LibraryItemNotFoundError(validId);
+  const { data: signed, error: signedError } = await supabase.storage
+    .from("study-library")
+    .createSignedUrl(data.storage_path, 60);
+  if (signedError || !signed?.signedUrl) throw new Error(`Could not open library file: ${signedError?.message ?? "unknown error"}`);
+  return signed.signedUrl;
+}
