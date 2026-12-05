@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { AuthForm } from "@/features/auth/components/auth-form";
 
 export default function SignUpPage() {
@@ -10,13 +11,15 @@ export default function SignUpPage() {
         </Link>
         <h1 className="mt-8 text-3xl font-semibold tracking-tight text-slate-950">Create your account</h1>
         <p className="mt-2 text-sm leading-6 text-slate-600">
-          Create a local account to continue to MedicalTrack.
+          Create an account to begin planning with MedicalTrack.
         </p>
         <div className="mt-8">
-          <AuthForm mode="sign-up" />
+          <Suspense fallback={<p className="text-sm text-slate-600">Loading sign-up...</p>}>
+            <AuthForm mode="sign-up" />
+          </Suspense>
         </div>
         <p className="mt-7 border-t border-slate-100 pt-5 text-xs leading-5 text-slate-500">
-          Local development only. Use a test email and a unique password; this is not production authentication.
+          We may ask you to confirm your email before you can sign in.
         </p>
       </section>
     </main>

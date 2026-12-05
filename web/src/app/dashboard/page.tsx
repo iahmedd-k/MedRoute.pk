@@ -1,12 +1,16 @@
 import { connection } from "next/server";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SignOutButton } from "@/features/auth/components/sign-out-button";
-import { getLocalAuth } from "@/features/auth/server/auth";
+import { getAuthenticatedUser } from "@/features/auth/server/session";
 import { getOnboardingDashboard } from "@/features/onboarding/server/repository";
 import { studyStageOptions } from "@/features/onboarding/model";
-import { openLocalPlannerDatabase } from "@/features/planner/server/local-database";
+import { PlannerWorkspace } from "@/features/planner/components/planner-workspace";
+import {
+  listAvailabilityBlocks,
+  listStudySessions,
+} from "@/features/planner/server/repository";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export default function DashboardPage() {
   return (
@@ -24,25 +28,24 @@ export default function DashboardPage() {
 
 async function AuthenticatedDashboard() {
   await connection();
-  const auth = await getLocalAuth();
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) {
+  const supabase = await createSupabaseServerClient();
+  const user = await getAuthenticatedUser(supabase);
+  if (!user) {
     redirect("/sign-in");
   }
 
-  const database = openLocalPlannerDatabase();
-  let onboarding: ReturnType<typeof getOnboardingDashboard>;
-  try {
-    onboarding = getOnboardingDashboard(database, session.user.id);
-  } finally {
-    database.close();
-  }
+  const onboarding = await getOnboardingDashboard(supabase, user.id);
   if (!onboarding.profile) {
     redirect("/onboarding");
   }
   if (!onboarding.activePlan) {
     throw new Error("Onboarding is complete, but this account has no active study plan.");
   }
+
+  const [blocks, sessions] = await Promise.all([
+    listAvailabilityBlocks(supabase, user.id, onboarding.activePlan.id),
+    listStudySessions(supabase, user.id, onboarding.activePlan.id),
+  ]);
 
   const stageLabel =
     studyStageOptions.find((option) => option.value === onboarding.profile?.studyStage)?.label ??
@@ -55,14 +58,14 @@ async function AuthenticatedDashboard() {
           <div>
             <p className="text-sm font-semibold text-teal-800">MedicalTrack</p>
             <h1 className="mt-4 text-3xl font-semibold tracking-tight text-slate-950">
-              Welcome, {session.user.name}
+              Welcome, {typeof user.user_metadata.name === "string" ? user.user_metadata.name : "there"}
             </h1>
-            <p className="mt-2 text-slate-600">Signed in as {session.user.email}</p>
+            <p className="mt-2 text-slate-600">Signed in as {user.email}</p>
           </div>
           <SignOutButton />
         </header>
         <article className="mt-10 rounded-2xl border border-slate-200 p-6">
-          <p className="text-sm font-medium text-slate-500">Your first study plan</p>
+          <p className="text-sm font-medium text-slate-500">Your active study plan</p>
           <h2 className="mt-2 text-2xl font-semibold text-slate-950">{onboarding.activePlan.title}</h2>
           <p className="mt-3 text-sm text-slate-600">Study stage: {stageLabel}</p>
           <p className="mt-1 text-sm text-slate-600">
@@ -71,13 +74,11 @@ async function AuthenticatedDashboard() {
               : "No target date set"}
           </p>
         </article>
-        <p className="mt-6 rounded-xl bg-teal-50 p-4 text-sm leading-6 text-teal-950">
-          Your plan is saved to this local development database. Availability and study-session planning are
-          separate upcoming features.
-        </p>
-        <p className="mt-6 text-xs leading-5 text-slate-500">
-          This local SQLite account is for development only. It does not provide production or multi-user privacy.
-        </p>
+        <PlannerWorkspace
+          planId={onboarding.activePlan.id}
+          initialBlocks={blocks}
+          initialSessions={sessions}
+        />
       </section>
     </main>
   );

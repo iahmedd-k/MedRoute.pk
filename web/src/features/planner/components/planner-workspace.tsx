@@ -1,0 +1,437 @@
+"use client";
+
+import { useMemo, useState, type FormEvent } from "react";
+import type { AvailabilityBlock, StudySession } from "../model";
+import { evaluatePlanWorkload } from "../rules";
+
+interface PlannerWorkspaceProps {
+  planId: string;
+  initialBlocks: AvailabilityBlock[];
+  initialSessions: StudySession[];
+}
+
+const BLOCK_KIND_LABELS: Record<AvailabilityBlock["kind"], string> = {
+  study: "Study slot",
+  shift: "Hospital shift",
+  class: "Class / lecture",
+  rest: "Rest / recovery",
+  busy: "Busy / personal",
+};
+
+const SESSION_STATUS_LABELS: Record<StudySession["status"], string> = {
+  planned: "Planned",
+  completed: "Completed",
+  partial: "Partial",
+  missed: "Missed",
+  deferred: "Deferred",
+};
+
+function formatDateTime(ms: number | null): string {
+  if (ms === null) {
+    return "Unscheduled";
+  }
+  return new Date(ms).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function defaultDateTimeLocal(offsetHours: number): string {
+  const d = new Date(Date.now() + offsetHours * 3_600_000);
+  d.setMinutes(0, 0, 0);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function PlannerWorkspace({
+  planId,
+  initialBlocks,
+  initialSessions,
+}: PlannerWorkspaceProps) {
+  const [blocks, setBlocks] = useState<AvailabilityBlock[]>(initialBlocks);
+  const [sessions, setSessions] = useState<StudySession[]>(initialSessions);
+
+  // Availability block form state
+  const [blockTitle, setBlockTitle] = useState("");
+  const [blockKind, setBlockKind] = useState<AvailabilityBlock["kind"]>("study");
+  const [blockStart, setBlockStart] = useState(() => defaultDateTimeLocal(1));
+  const [blockEnd, setBlockEnd] = useState(() => defaultDateTimeLocal(3));
+  const [blockError, setBlockError] = useState<string | null>(null);
+  const [blockSubmitting, setBlockSubmitting] = useState(false);
+
+  // Study session form state
+  const [sessionTitle, setSessionTitle] = useState("");
+  const [sessionStart, setSessionStart] = useState(() => defaultDateTimeLocal(1));
+  const [sessionDuration, setSessionDuration] = useState("60");
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [sessionSubmitting, setSessionSubmitting] = useState(false);
+
+  // Session update state
+  const [updatingSessionId, setUpdatingSessionId] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+
+  const summary = useMemo(
+    () => evaluatePlanWorkload(blocks, sessions),
+    [blocks, sessions],
+  );
+
+  async function handleAddBlock(event: FormEvent) {
+    event.preventDefault();
+    setBlockError(null);
+
+    const startsAtMs = new Date(blockStart).getTime();
+    const endsAtMs = new Date(blockEnd).getTime();
+    if (!Number.isFinite(startsAtMs) || !Number.isFinite(endsAtMs)) {
+      setBlockError("Enter valid start and end times.");
+      return;
+    }
+
+    setBlockSubmitting(true);
+    try {
+      const response = await fetch("/api/planner/blocks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          planId,
+          title: blockTitle,
+          kind: blockKind,
+          startsAtMs,
+          endsAtMs,
+        }),
+      });
+      const payload = (await response.json()) as { block?: AvailabilityBlock; error?: string };
+      if (!response.ok || !payload.block) {
+        setBlockError(payload.error ?? "Could not add availability block.");
+        return;
+      }
+      setBlocks((prev) => [...prev, payload.block!].sort((a, b) => a.startsAtMs - b.startsAtMs));
+      setBlockTitle("");
+    } catch {
+      setBlockError("Network error while saving availability block.");
+    } finally {
+      setBlockSubmitting(false);
+    }
+  }
+
+  async function handleAddSession(event: FormEvent) {
+    event.preventDefault();
+    setSessionError(null);
+
+    const plannedDurationMinutes = Number.parseInt(sessionDuration, 10);
+    const scheduledAtMs = sessionStart.trim() ? new Date(sessionStart).getTime() : null;
+    if (scheduledAtMs !== null && !Number.isFinite(scheduledAtMs)) {
+      setSessionError("Enter a valid scheduled date/time or leave it blank.");
+      return;
+    }
+
+    setSessionSubmitting(true);
+    try {
+      const response = await fetch("/api/planner/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          planId,
+          title: sessionTitle,
+          scheduledAtMs,
+          plannedDurationMinutes,
+        }),
+      });
+      const payload = (await response.json()) as { session?: StudySession; error?: string };
+      if (!response.ok || !payload.session) {
+        setSessionError(payload.error ?? "Could not add study session.");
+        return;
+      }
+      setSessions((prev) => [...prev, payload.session!]);
+      setSessionTitle("");
+    } catch {
+      setSessionError("Network error while saving study session.");
+    } finally {
+      setSessionSubmitting(false);
+    }
+  }
+
+  async function handleStatusChange(sessionId: string, status: StudySession["status"]) {
+    setUpdateError(null);
+    setUpdatingSessionId(sessionId);
+    try {
+      const response = await fetch(`/api/planner/sessions/${sessionId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      const payload = (await response.json()) as { session?: StudySession; error?: string };
+      if (!response.ok || !payload.session) {
+        setUpdateError(payload.error ?? "Could not update study session.");
+        return;
+      }
+      setSessions((prev) =>
+        prev.map((item) => (item.id === sessionId ? payload.session! : item)),
+      );
+    } catch {
+      setUpdateError("Network error while updating study session.");
+    } finally {
+      setUpdatingSessionId(null);
+    }
+  }
+
+  return (
+    <div className="mt-8 space-y-8">
+      {/* Workload metrics */}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="rounded-2xl border border-slate-200 p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            Study availability
+          </p>
+          <p className="mt-1 text-2xl font-semibold text-slate-950">
+            {summary.totalStudyBlockMinutes} min
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            Active planned load
+          </p>
+          <p className="mt-1 text-2xl font-semibold text-slate-950">
+            {summary.totalPlannedSessionMinutes} min
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            Completed study
+          </p>
+          <p className="mt-1 text-2xl font-semibold text-teal-800">
+            {summary.completedSessionMinutes} min ({summary.completedCount} done)
+          </p>
+        </div>
+      </div>
+
+      {/* Non-blocking workload & recovery warnings */}
+      {summary.warnings.length > 0 && (
+        <aside
+          aria-label="Planner workload warnings"
+          className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"
+        >
+          <p className="font-semibold">Schedule heads-up (non-blocking)</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            {summary.warnings.map((warning, idx) => (
+              <li key={`${warning.code}-${warning.sessionId ?? idx}`}>{warning.message}</li>
+            ))}
+          </ul>
+        </aside>
+      )}
+
+      {/* Forms grid */}
+      <div className="grid gap-6 md:grid-cols-2">
+        <form
+          onSubmit={handleAddBlock}
+          className="rounded-2xl border border-slate-200 p-5 space-y-4"
+        >
+          <h3 className="text-base font-semibold text-slate-950">Add availability or shift</h3>
+          <div>
+            <label htmlFor="block-title" className="block text-xs font-medium text-slate-700">
+              Label
+            </label>
+            <input
+              id="block-title"
+              type="text"
+              required
+              value={blockTitle}
+              onChange={(e) => setBlockTitle(e.target.value)}
+              placeholder="e.g. Evening study or Ward duty"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            />
+          </div>
+          <div>
+            <label htmlFor="block-kind" className="block text-xs font-medium text-slate-700">
+              Block type
+            </label>
+            <select
+              id="block-kind"
+              value={blockKind}
+              onChange={(e) => setBlockKind(e.target.value as AvailabilityBlock["kind"])}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            >
+              {Object.entries(BLOCK_KIND_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="block-start" className="block text-xs font-medium text-slate-700">
+                Start
+              </label>
+              <input
+                id="block-start"
+                type="datetime-local"
+                required
+                value={blockStart}
+                onChange={(e) => setBlockStart(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
+              />
+            </div>
+            <div>
+              <label htmlFor="block-end" className="block text-xs font-medium text-slate-700">
+                End
+              </label>
+              <input
+                id="block-end"
+                type="datetime-local"
+                required
+                value={blockEnd}
+                onChange={(e) => setBlockEnd(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
+              />
+            </div>
+          </div>
+          {blockError && <p className="text-xs font-medium text-rose-700">{blockError}</p>}
+          <button
+            type="submit"
+            disabled={blockSubmitting}
+            className="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            {blockSubmitting ? "Saving..." : "Add block"}
+          </button>
+        </form>
+
+        <form
+          onSubmit={handleAddSession}
+          className="rounded-2xl border border-slate-200 p-5 space-y-4"
+        >
+          <h3 className="text-base font-semibold text-slate-950">Add study session</h3>
+          <div>
+            <label htmlFor="session-title" className="block text-xs font-medium text-slate-700">
+              Topic or task
+            </label>
+            <input
+              id="session-title"
+              type="text"
+              required
+              value={sessionTitle}
+              onChange={(e) => setSessionTitle(e.target.value)}
+              placeholder="e.g. Brachial plexus & upper limb"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900"
+            />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="session-start" className="block text-xs font-medium text-slate-700">
+                Scheduled time (optional)
+              </label>
+              <input
+                id="session-start"
+                type="datetime-local"
+                value={sessionStart}
+                onChange={(e) => setSessionStart(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs text-slate-900"
+              />
+            </div>
+            <div>
+              <label htmlFor="session-duration" className="block text-xs font-medium text-slate-700">
+                Duration (minutes)
+              </label>
+              <input
+                id="session-duration"
+                type="number"
+                min={1}
+                max={1440}
+                required
+                value={sessionDuration}
+                onChange={(e) => setSessionDuration(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-900"
+              />
+            </div>
+          </div>
+          {sessionError && <p className="text-xs font-medium text-rose-700">{sessionError}</p>}
+          <button
+            type="submit"
+            disabled={sessionSubmitting}
+            className="w-full rounded-lg bg-teal-800 px-4 py-2 text-sm font-medium text-white hover:bg-teal-900 disabled:opacity-50"
+          >
+            {sessionSubmitting ? "Saving..." : "Add study session"}
+          </button>
+        </form>
+      </div>
+
+      {/* Lists */}
+      <div className="grid gap-6 md:grid-cols-2">
+        <section className="rounded-2xl border border-slate-200 p-5">
+          <h3 className="text-base font-semibold text-slate-950">
+            Availability & shifts ({blocks.length})
+          </h3>
+          {blocks.length === 0 ? (
+            <p className="mt-3 text-sm text-slate-500">
+              No availability or shift blocks added yet.
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {blocks.map((block) => (
+                <li
+                  key={block.id}
+                  className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-sm"
+                >
+                  <div>
+                    <p className="font-medium text-slate-900">{block.title}</p>
+                    <p className="text-xs text-slate-500">
+                      {BLOCK_KIND_LABELS[block.kind]} · {formatDateTime(block.startsAtMs)} –{" "}
+                      {formatDateTime(block.endsAtMs)}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 p-5">
+          <h3 className="text-base font-semibold text-slate-950">
+            Study sessions ({sessions.length})
+          </h3>
+          {updateError && <p className="mt-2 text-xs font-medium text-rose-700">{updateError}</p>}
+          {sessions.length === 0 ? (
+            <p className="mt-3 text-sm text-slate-500">
+              No study sessions added yet.
+            </p>
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {sessions.map((session) => (
+                <li
+                  key={session.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-sm"
+                >
+                  <div>
+                    <p className="font-medium text-slate-900">{session.title}</p>
+                    <p className="text-xs text-slate-500">
+                      {formatDateTime(session.scheduledAtMs)} · {session.plannedDurationMinutes} min
+                      {session.completedDurationMinutes > 0
+                        ? ` (${session.completedDurationMinutes} min done)`
+                        : ""}
+                    </p>
+                  </div>
+                  <select
+                    aria-label={`Status for ${session.title}`}
+                    value={session.status}
+                    disabled={updatingSessionId === session.id}
+                    onChange={(e) =>
+                      handleStatusChange(session.id, e.target.value as StudySession["status"])
+                    }
+                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800"
+                  >
+                    {Object.entries(SESSION_STATUS_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

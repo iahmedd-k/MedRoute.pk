@@ -45,6 +45,11 @@ export const createStudySessionInputSchema = z.object({
   plannedDurationMinutes: z.number().int().min(1).max(1440),
 });
 
+export const updateStudySessionInputSchema = z.object({
+  status: studySessionStatusSchema,
+  completedDurationMinutes: z.number().int().min(0).max(1440).optional(),
+});
+
 export const studyPlanSchema = z.object({
   id: z.string().uuid(),
   ownerUserId: z.string().min(1).max(255),
@@ -80,6 +85,7 @@ export const studySessionSchema = z.object({
 export type CreateStudyPlanInput = z.infer<typeof createStudyPlanInputSchema>;
 export type CreateAvailabilityBlockInput = z.infer<typeof createAvailabilityBlockInputSchema>;
 export type CreateStudySessionInput = z.infer<typeof createStudySessionInputSchema>;
+export type UpdateStudySessionInput = z.infer<typeof updateStudySessionInputSchema>;
 export type StudyPlan = z.infer<typeof studyPlanSchema>;
 export type AvailabilityBlock = z.infer<typeof availabilityBlockSchema>;
 export type StudySession = z.infer<typeof studySessionSchema>;

@@ -16,7 +16,7 @@ export default function Home() {
             className="rounded-xl bg-teal-800 px-5 py-3 font-semibold text-white transition hover:bg-teal-900"
             href="/sign-up"
           >
-            Create local account
+            Create account
           </Link>
           <Link
             className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-800 transition hover:bg-slate-50"
@@ -26,7 +26,7 @@ export default function Home() {
           </Link>
         </div>
         <p className="mt-8 text-xs leading-5 text-slate-500">
-          Authentication currently runs on local SQLite for development only. Do not use real or reused passwords.
+          Your account and private study plan are managed with Supabase.
         </p>
       </section>
     </main>

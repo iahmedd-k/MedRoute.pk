@@ -1,0 +1,58 @@
+import { NextResponse } from "next/server";
+import { getAuthenticatedUser } from "@/features/auth/server/session";
+import { createStudySessionInputSchema } from "@/features/planner/model";
+import {
+  PlannerPlanArchivedError,
+  PlannerPlanNotFoundError,
+  createStudySession,
+} from "@/features/planner/server/repository";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+
+function jsonResponse(body: object, status: number): NextResponse {
+  const response = NextResponse.json(body, { status });
+  response.headers.set("Cache-Control", "private, no-store, max-age=0");
+  return response;
+}
+
+export async function POST(request: Request) {
+  if (request.headers.get("origin") !== new URL(request.url).origin) {
+    return jsonResponse({ error: "This request origin is not allowed." }, 403);
+  }
+  if (!request.headers.get("content-type")?.startsWith("application/json")) {
+    return jsonResponse({ error: "Submit study session details as JSON." }, 415);
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const user = await getAuthenticatedUser(supabase);
+  if (!user) {
+    return jsonResponse({ error: "Sign in before adding study sessions." }, 401);
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "The request body must be valid JSON." }, 400);
+  }
+
+  const parsed = createStudySessionInputSchema.safeParse(body);
+  if (!parsed.success) {
+    return jsonResponse(
+      { error: parsed.error.issues[0]?.message ?? "Check your study session details." },
+      400,
+    );
+  }
+
+  try {
+    const session = await createStudySession(supabase, user.id, parsed.data);
+    return jsonResponse({ session }, 201);
+  } catch (error) {
+    if (error instanceof PlannerPlanNotFoundError) {
+      return jsonResponse({ error: error.message }, 404);
+    }
+    if (error instanceof PlannerPlanArchivedError) {
+      return jsonResponse({ error: error.message }, 409);
+    }
+    throw error;
+  }
+}

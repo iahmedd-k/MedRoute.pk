@@ -42,7 +42,7 @@ export function OnboardingForm() {
           body: JSON.stringify(input.data),
         });
       } catch {
-        setErrorMessage("We could not connect to the local service. Check that the app is running and try again.");
+        setErrorMessage("We could not connect to MedicalTrack. Check your connection and try again.");
         return;
       }
 

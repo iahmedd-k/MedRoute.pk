@@ -24,7 +24,7 @@ export const completeOnboardingInputSchema = z.object({
 });
 
 export const userProfileSchema = z.object({
-  userId: z.string().trim().min(1).max(255),
+  userId: z.string().uuid(),
   studyStage: studyStageSchema,
   createdAtMs: z.number().int().safe().nonnegative(),
   updatedAtMs: z.number().int().safe().nonnegative(),

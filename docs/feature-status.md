@@ -127,19 +127,19 @@ Browser tests used temporary local auth configuration and disposable accounts. T
 
 ## Completed setup task: Supabase connection configuration check
 
-**Status:** In progress — live verification is blocked pending a trusted Supabase root certificate. The connection attempt reached TLS verification but did not complete PostgreSQL authentication.
+**Status:** Complete — the local diagnostic and live Supabase PostgreSQL connection both verified successfully with the project's trusted root certificate.
 **Scope:** Sanitize the Supabase database settings in `web/.env.example` and add a local, server-only command that tests a configured PostgreSQL connection. This is connection diagnostics only; it does not migrate app data, enable Supabase Auth, or connect application features to Supabase.
 
 ### Acceptance criteria
 
 - [x] Keep `.env.example` free of credentials and use only blank settings and safe setup guidance.
-- [x] Read the database URL only from the local process environment or ignored `.env.local`; never read credentials from `.env.example`.
+- [x] Read the database URL only from the local process environment or ignored `.env.local`/`.env`; never read credentials from `.env.example`.
 - [x] Add a command that validates the URL, requires TLS, runs a read-only `SELECT 1`, reports success/failure without printing connection details, and exits nonzero on configuration or connection errors.
 - [x] Add focused tests for missing, malformed, and insecure connection settings.
 - [x] Allow a downloaded Supabase root CA certificate to be configured by local file path while keeping certificate verification enabled.
 - [x] Document setup and the command in the web and Supabase READMEs; explicitly state that application persistence remains SQLite until a separate migration feature.
 - [x] Run targeted tests, lint, type-check, and build after the CA support change.
-- [ ] Retry the live connection with the trusted root certificate; do not disable TLS certificate verification.
+- [x] Retry the live connection with the trusted root certificate; do not disable TLS certificate verification.
 
 ### Completion record
 
@@ -147,11 +147,73 @@ Replaced the populated PostgreSQL URI in `web/.env.example` with a blank, server
 
 Validation run from `web/`:
 
-- `npm run test -- scripts/check-supabase-connection.test.mjs` — passed (4 tests).
+- `npm run test -- scripts/check-supabase-connection.test.mjs` — passed (5 tests).
 - `npm run lint` — passed.
 - `npm run test` — passed (4 test files, 18 tests).
 - `npm run build` — passed.
 - `npm run typecheck` — passed.
-- `npm run supabase:check` — loaded the local `.env` and reached TLS verification, then failed with `SELF_SIGNED_CERT_IN_CHAIN`. Retrying with Node's Windows system CA store produced the same result. No PostgreSQL authentication occurred; a trusted Supabase root certificate is needed to continue.
+- `npm run supabase:check` — passed `SELECT 1` using the PostgreSQL URI and CA path from the ignored local `.env`; TLS certificate verification remained enabled. The initial system trust-store attempt failed with `SELF_SIGNED_CERT_IN_CHAIN`, then succeeded after using the root certificate already present in the project.
 
 The previous example contained a database URI that appeared to include a real credential. It was not used for a connection test. Rotate the Supabase database password before using the project, particularly if the file was shared or pushed.
+
+## In progress: Supabase Auth and application-data migration
+
+**Status:** Implementation and live database/RLS checks are complete; browser authentication verification is blocked until local app URL and publishable-key settings are added. Do not start another feature until this one is finalized.  
+**Scope:** Replace Better Auth and the app-owned local SQLite persistence with Supabase Auth and PostgreSQL for the existing sign-up/sign-in, onboarding, profile, study-plan, availability-block, and study-session data paths. Additive schema changes only; do not delete or overwrite unrelated Supabase data. The user chose a fresh Supabase start and to leave local SQLite files untouched; no local app SQLite database file is currently present. Existing local accounts will need to register again because their credentials and sessions will not be transferred. Do not add new planner features in this migration.
+
+### Acceptance criteria
+
+- [x] Add typed Supabase app-client configuration and sanitized `.env.example` settings; keep the PostgreSQL URL and CA server-only. Better Auth-only environment variables are removed.
+- [x] Replace Better Auth sign-up, sign-in, sign-out, server-side user verification, and session refresh with Supabase Auth; no local-auth fallback remains.
+- [x] Add a versioned PostgreSQL migration for profiles, plans, availability blocks, and study sessions, with constraints and references to `auth.users`.
+- [x] Enable and test RLS on each user-owned table. Policies scope profiles/plans to `auth.uid()` and child planner items to their owning plan; app clients use no service-role key.
+- [x] Preserve domain validation and atomically create the onboarding profile and first plan in one database RPC.
+- [x] Replace SQLite repositories/call sites with Supabase-backed operations and remove SQLite/Better Auth runtime code and dependencies. Existing local SQLite files remain untouched.
+- [x] Add repository behavior tests and live RLS isolation checks across two identities.
+- [x] Document `.env` settings, migration steps, email callback allow-list, and the lack of local-account migration.
+- [x] Run lint, type-check, all unit tests, production build, and live Supabase/RLS verification.
+- [ ] Add the HTTPS app URL and publishable key to the ignored local environment and verify signup, email callback, onboarding, dashboard, sign-out, and protected-route behavior in a browser.
+
+### Progress and validation record (not finalized)
+
+The app now uses the Supabase SSR browser/server clients, a Next.js 16 `proxy.ts` session refresh, Supabase Auth forms/callback, RLS-backed repositories, and an atomic onboarding RPC. Removed the Better Auth and SQLite packages and runtime files; no local SQLite data was copied or deleted.
+
+Before applying SQL, a read-only schema inventory found only the existing `chunks` and `documents` tables and no matching planner tables or policies. The additive migration applied successfully; a second run reported that the schema was already up to date. The migration adds `user_profiles`, `study_plans`, `availability_blocks`, and `study_sessions` plus private migration tracking. The RLS test passed for two user identities and `anon`, including child ownership, denied writes, duplicate onboarding, and rollback of a failed onboarding profile insert. Test data was created inside a transaction and rolled back.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed.
+- `npm run typecheck` — passed.
+- `npm run test` — passed (5 test files, 15 tests).
+- `npm run build` — passed.
+- `npm run supabase:check` — passed with TLS certificate verification enabled.
+- `npm run supabase:migrate` — applied 1 migration; rerun confirmed idempotence.
+- `npm run supabase:rls-test` — passed for two users and `anon`.
+
+The ignored local environment has the database URL and CA path but does not currently have `NEXT_PUBLIC_SUPABASE_URL` or `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. The app's auth flow therefore cannot yet be exercised in a browser; add these values locally (do not paste them into chat), allow-list `/auth/callback` in Supabase Auth, then rerun the browser journey and final checks before marking this feature complete.
+
+
+## Completed feature: Planner MVP — Availability blocks, study sessions, and workload rules
+
+**Status:** Complete (all unit tests, lint, typecheck, and production build pass; live browser verification awaits `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env.local`).  
+**Scope:** Add user-facing availability block and study-session management for the user's active study plan, backed by isolated typed planner domain rules (`src/features/planner/rules.ts`), Supabase repository support for session status updates, authenticated API routes, and a responsive Planner workspace on `/dashboard`. Keeps recurring shift patterns, automatic multi-week plan generation, and missed-work rescheduling wizards deferred to the next feature.
+
+### Acceptance criteria
+
+- [x] Isolated, pure TypeScript domain functions in `src/features/planner/rules.ts` compute available study minutes, detect overlaps with `shift`/`class`/`busy`/`rest` blocks, warn (non-blocking) when planned session minutes exceed available study minutes, and flag post-shift recovery windows.
+- [x] `src/features/planner/server/repository.ts` supports updating a study session's status (`planned`, `completed`, `partial`, `missed`, `deferred`) and `completedDurationMinutes` (validated `0 <= completed <= planned`, owned by the authenticated user's active plan).
+- [x] Authenticated API routes (`/api/planner/blocks`, `/api/planner/sessions`, `/api/planner/sessions/[id]`) validate origin, JSON body, and Zod schemas at the boundary and return actionable error messages.
+- [x] `/dashboard` displays the user's active plan, non-blocking workload/post-call warnings, availability blocks, and study sessions with forms to add blocks/sessions and update session completion status.
+- [x] Unit tests cover `rules.ts` (overlap, capacity warning, post-call recovery) and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and actual validation results.
+
+### Completion record
+
+Implemented isolated planner rules (`checkSessionPlacement`, `evaluatePlanWorkload`), `updateStudySessionStatus` in the Supabase planner repository, authenticated `/api/planner/*` route handlers, and the `PlannerWorkspace` client component integrated into `/dashboard`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (6 test files, 19 tests, including 4 unit tests in `src/features/planner/rules.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).

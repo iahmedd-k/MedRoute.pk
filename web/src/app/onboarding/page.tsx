@@ -1,11 +1,10 @@
 import { connection } from "next/server";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { getLocalAuth } from "@/features/auth/server/auth";
+import { getAuthenticatedUser } from "@/features/auth/server/session";
 import { OnboardingForm } from "@/features/onboarding/components/onboarding-form";
 import { getUserProfile } from "@/features/onboarding/server/repository";
-import { openLocalPlannerDatabase } from "@/features/planner/server/local-database";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export default function OnboardingPage() {
   return (
@@ -23,19 +22,14 @@ export default function OnboardingPage() {
 
 async function OnboardingContent() {
   await connection();
-  const auth = await getLocalAuth();
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) {
+  const supabase = await createSupabaseServerClient();
+  const user = await getAuthenticatedUser(supabase);
+  if (!user) {
     redirect("/sign-in");
   }
 
-  const database = openLocalPlannerDatabase();
-  try {
-    if (getUserProfile(database, session.user.id)) {
-      redirect("/dashboard");
-    }
-  } finally {
-    database.close();
+  if (await getUserProfile(supabase, user.id)) {
+    redirect("/dashboard");
   }
 
   return (

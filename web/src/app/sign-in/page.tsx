@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { AuthForm } from "@/features/auth/components/auth-form";
 
 export default function SignInPage() {
@@ -10,13 +11,15 @@ export default function SignInPage() {
         </Link>
         <h1 className="mt-8 text-3xl font-semibold tracking-tight text-slate-950">Welcome back</h1>
         <p className="mt-2 text-sm leading-6 text-slate-600">
-          Sign in to your local development account.
+          Sign in to your MedicalTrack account.
         </p>
         <div className="mt-8">
-          <AuthForm mode="sign-in" />
+          <Suspense fallback={<p className="text-sm text-slate-600">Loading sign-in...</p>}>
+            <AuthForm mode="sign-in" />
+          </Suspense>
         </div>
         <p className="mt-7 border-t border-slate-100 pt-5 text-xs leading-5 text-slate-500">
-          Local development only. Do not use a real or reused password.
+          Your account is managed securely by Supabase Auth.
         </p>
       </section>
     </main>
