@@ -450,3 +450,29 @@ Validation run from `web/`:
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (14 test files, 36 tests).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Privacy & Resilience — Account data export and deletion
+
+**Status:** Complete.  
+**Scope:** Add user-controlled account data export (`GET /api/account/export`) and permanent account deletion (`DELETE /api/account`) with explicit `"DELETE"` confirmation, backed by server-only `src/features/account/server/repository.ts` and a `/settings` page linked from `/dashboard`.
+
+### Acceptance criteria
+
+- [x] `src/features/account/model.ts` defines `accountExportSchema` and `deleteAccountInputSchema` (requiring explicit `"DELETE"` confirmation) with unit tests.
+- [x] Server-only `src/features/account/server/repository.ts` (`import "server-only"`) exports only the authenticated user's profile, plans, blocks, and sessions, and deletes the user account via Supabase Admin (`ON DELETE CASCADE`).
+- [x] `GET /api/account/export` and `DELETE /api/account` enforce authentication, origin/JSON checks (for `DELETE`), and `private, no-store` headers.
+- [x] `/settings` provides download-export and confirm-delete controls and is linked from `/dashboard`.
+- [x] `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/account-privacy` to GitHub.
+
+### Completion record
+
+Implemented `accountExportSchema` and `deleteAccountInputSchema` in `src/features/account/model.ts`, server-only `exportUserAccountData` and `deleteUserAccount` in `src/features/account/server/repository.ts`, `/api/account/export`, `DELETE /api/account`, `AccountSettingsPanel`, and `/settings`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (15 test files, 38 tests, including `src/features/account/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
