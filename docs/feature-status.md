@@ -399,3 +399,28 @@ Validation run from `web/`:
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (13 test files, 33 tests, including `src/features/explore/model.test.ts`).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Content Governance — Admin draft, review, publish, and import
+
+**Status:** Complete.  
+**Scope:** Add admin-only draft import and review/publish governance (`src/features/admin/`) with strict provenance validation, duplicate-ID rejection, `unverified`-publication blocking, audit logging into `publication_reviews`, server-only admin Supabase client (`src/lib/supabase/admin.ts`), and authenticated `/api/admin/import` and `/api/admin/publish` endpoints.
+
+### Acceptance criteria
+
+- [x] Pure TypeScript validators in `src/features/admin/model.ts` reject missing provenance, duplicate exam/topic codes within an import batch, and any attempt to publish `unverified` records.
+- [x] Server-only `src/lib/supabase/admin.ts` and `src/features/admin/server/repository.ts` (`import "server-only"`) enforce admin allowlist (`ADMIN_EMAILS`), import records only as `draft`, and record `publication_reviews` audit rows on `approved`/`rejected`/`archived` transitions.
+- [x] `POST /api/admin/import` and `POST /api/admin/publish` validate origin, JSON, auth, admin role, and Zod schemas at the boundary.
+- [x] Unit tests cover `model.ts` (duplicate rejection, provenance validation, unverified publish guard), and `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/admin-governance` to GitHub.
+
+### Completion record
+
+Implemented `validateImportBatch` and `assertCanPublish` in `src/features/admin/model.ts`, server-only `createSupabaseAdminClient` in `src/lib/supabase/admin.ts`, `importDraftGovernanceBatch` and `reviewAndPublishEntity` in `src/features/admin/server/repository.ts`, and `/api/admin/import` + `/api/admin/publish`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (14 test files, 36 tests, including 3 unit tests in `src/features/admin/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
