@@ -476,3 +476,29 @@ Validation run from `web/`:
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (15 test files, 38 tests, including `src/features/account/model.test.ts`).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Privacy & Resilience — Health check and E2E smoke suite
+
+**Status:** Complete.  
+**Scope:** Add a non-sensitive server health check (`GET /api/health` backed by `src/features/health/server/probe.ts`), Playwright configuration (`web/playwright.config.ts`), and E2E smoke tests (`web/tests/e2e/smoke.spec.ts`) covering public routes, `/api/health`, auth-protected route redirects, and 390px mobile layout checks.
+
+### Acceptance criteria
+
+- [x] Server-only `checkDatabaseHealth` in `src/features/health/server/probe.ts` verifies Supabase connectivity without querying or logging user notes or secrets.
+- [x] `GET /api/health` returns `200` (`{ ok: true, database: "ok" }`) when healthy and `503` on database failure, with `no-store` caching.
+- [x] `web/playwright.config.ts` and `web/tests/e2e/smoke.spec.ts` cover `/`, `/explore`, `/sign-in`, `/api/health`, protected redirects (`/dashboard`, `/today`, `/progress`, `/settings`), and 390px mobile viewport layout.
+- [x] `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/launch-readiness` to GitHub.
+
+### Completion record
+
+Implemented `checkDatabaseHealth` in `src/features/health/server/probe.ts`, `GET /api/health`, `web/playwright.config.ts`, and `web/tests/e2e/smoke.spec.ts`, and added `test:e2e` to `web/package.json` while excluding `tests/e2e/**` from Vitest.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (15 test files, 38 tests).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+- Note: `npm run test:e2e` requires Playwright Chromium browsers (`npx playwright install`) and `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env.local` for live execution.

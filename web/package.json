@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run --passWithNoTests --exclude tests/e2e/**",
+    "test:e2e": "playwright test",
     "supabase:check": "node scripts/check-supabase-connection.mjs",
     "supabase:migrate": "node scripts/migrate-supabase.mjs",
     "supabase:rls-test": "node scripts/test-supabase-rls.mjs"
