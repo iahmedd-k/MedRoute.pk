@@ -502,3 +502,30 @@ Validation run from `web/`:
 - `npm run test` — passed (15 test files, 38 tests).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
 - Note: `npm run test:e2e` requires Playwright Chromium browsers (`npx playwright install`) and `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env.local` for live execution.
+
+
+## Completed feature: Academic Layer — Revision queue, weak-topic tracking, and readiness score
+
+**Status:** Complete.  
+**Scope:** Add user-owned `revision_items` persistence with Supabase RLS, pure weak-topic & readiness-score calculation (`src/features/revision/model.ts`), server-only repository (`src/features/revision/server/repository.ts`), authenticated `/api/revision` endpoints, and a `RevisionPanel` integrated into `/progress`.
+
+### Acceptance criteria
+
+- [x] Migration `web/supabase/migrations/20260308000300_revision_items.sql` creates `revision_items` with owner-scoped RLS (`SELECT`, `INSERT`, `UPDATE`, `DELETE`) and updates `database.types.ts`.
+- [x] Pure `deriveWeakTopicsAndReadiness` in `src/features/revision/model.ts` suggests weak-topic revision items from `missed`/`partial` sessions and computes a 0–100 readiness score.
+- [x] Server-only `src/features/revision/server/repository.ts` and `/api/revision` + `/api/revision/[id]` validate origin, JSON, auth, and Zod schemas.
+- [x] `/progress` displays the Readiness Score, suggested weak topics, and interactive revision queue.
+- [x] `npm run supabase:migrate`, `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/revision-readiness` to GitHub.
+
+### Completion record
+
+Implemented `20260308000300_revision_items.sql`, `deriveWeakTopicsAndReadiness` in `src/features/revision/model.ts`, server-only `src/features/revision/server/repository.ts`, `/api/revision` + `/api/revision/[id]`, and `RevisionPanel` on `/progress`.
+
+Validation run from `web/`:
+
+- `node scripts/migrate-supabase.mjs` — applied 1 migration; rerun confirmed `Supabase schema is already up to date.`
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (16 test files, 39 tests, including `src/features/revision/model.test.ts`).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).

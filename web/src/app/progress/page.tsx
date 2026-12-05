@@ -6,6 +6,8 @@ import { SignOutButton } from "@/features/auth/components/sign-out-button";
 import { getAuthenticatedUser } from "@/features/auth/server/session";
 import { ProgressOverview } from "@/features/progress/components/progress-overview";
 import { getActivePlanProgress } from "@/features/progress/server/repository";
+import { RevisionPanel } from "@/features/revision/components/revision-panel";
+import { listRevisionItems } from "@/features/revision/server/repository";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export default function ProgressPage() {
@@ -38,6 +40,8 @@ async function AuthenticatedProgress() {
     throw new Error("Onboarding is complete, but this account has no active study plan.");
   }
 
+  const revisionItems = await listRevisionItems(supabase, user.id, data.plan.id);
+
   return (
     <main className="flex flex-1 justify-center bg-slate-50 px-5 py-12">
       <section className="w-full max-w-3xl rounded-3xl border border-slate-200 bg-white p-7 shadow-sm sm:p-10">
@@ -68,6 +72,11 @@ async function AuthenticatedProgress() {
           planTitle={data.plan.title}
           targetDate={data.plan.targetDate}
           progress={data.progress}
+        />
+        <RevisionPanel
+          planId={data.plan.id}
+          sessions={data.sessions}
+          initialItems={revisionItems}
         />
       </section>
     </main>

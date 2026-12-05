@@ -328,6 +328,40 @@ export type Database = {
         },
         Record<string, never>
       >;
+      revision_items: TableDefinition<
+        {
+          id: string;
+          owner_user_id: string;
+          plan_id: string;
+          source_session_id: string | null;
+          title: string;
+          reason: string;
+          confidence_rating: number | null;
+          status: string;
+          due_date: string | null;
+          created_at_ms: number;
+          updated_at_ms: number;
+        },
+        {
+          id?: string;
+          owner_user_id: string;
+          plan_id: string;
+          source_session_id?: string | null;
+          title: string;
+          reason: string;
+          confidence_rating?: number | null;
+          status?: string;
+          due_date?: string | null;
+          created_at_ms: number;
+          updated_at_ms: number;
+        },
+        {
+          status?: string;
+          confidence_rating?: number | null;
+          due_date?: string | null;
+          updated_at_ms?: number;
+        }
+      >;
     };
     Views: Record<string, never>;
     Functions: {
