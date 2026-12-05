@@ -1,0 +1,42 @@
+# Scraped, centralized, and isolated data corpora (do not push data to GitHub)
+MedRouteData/Data/scraped_data/
+MedRouteData/Data/centralized_data/*.db
+MedRouteData/Data/centralized_data/*.jsonl
+MedRouteData/Data/centralized_data/*.json
+MedRouteData/Data/mcq_bank_isolated/*.db
+MedRouteData/Data/mcq_bank_isolated/*.json
+MedRouteData/Data/mcq_bank_isolated/csv_templates/
+MedRouteData/Data/past_papers_isolated/*.db
+MedRouteData/Data/past_papers_isolated/*.json
+PROJECT_PLAN/*.xlsx
+
+# Generic data, database, document, and secret artifacts
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.csv
+*.jsonl
+*.pdf
+*.doc
+*.docx
+.env*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+
+# OS / Editor
+.DS_Store
+Thumbs.db
