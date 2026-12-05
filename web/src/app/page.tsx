@@ -24,6 +24,12 @@ export default function Home() {
           >
             Sign in
           </Link>
+          <Link
+            className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-800 transition hover:bg-slate-50"
+            href="/explore"
+          >
+            Explore exams
+          </Link>
         </div>
         <p className="mt-8 text-xs leading-5 text-slate-500">
           Your account and private study plan are managed with Supabase.

@@ -424,3 +424,29 @@ Validation run from `web/`:
 - `npm run typecheck` — passed (`tsc --noEmit`).
 - `npm run test` — passed (14 test files, 36 tests, including 3 unit tests in `src/features/admin/model.test.ts`).
 - `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
+
+
+## Completed feature: Content Governance — Public explore and pathway pages
+
+**Status:** Complete.  
+**Scope:** Add public `/explore` and `/explore/[code]` App Router pages backed by `listPublishedExams` and `getPublishedExamDetail` in `src/features/explore/server/repository.ts`. Displays only `published`, non-`unverified` exams, curriculum topics, and official updates with visible student-facing source provenance labels and non-eligibility disclaimers.
+
+### Acceptance criteria
+
+- [x] `/explore` renders published exams with visible provenance labels (`Official source`, `General guidance`, `MedicalTrack reviewed`), version, and a clean empty state when no exams are published.
+- [x] `/explore/[code]` renders published exam details, curriculum topics, and official updates, returning `notFound()` for unpublished or unknown codes.
+- [x] Neither route makes automated eligibility decisions or exposes draft/unverified rows.
+- [x] `/dashboard` (and/or `/`) links to `/explore`.
+- [x] `npm run lint`, `npm run typecheck`, `npm run test`, and `npm run build` pass.
+- [x] Update `docs/feature-status.md` with completion record and push `feat/explore-pages` to GitHub.
+
+### Completion record
+
+Implemented `ExamCatalogList`, `/explore`, and `/explore/[code]` backed by `src/features/explore/server/repository.ts`, and added Explore navigation links on `/` and `/dashboard`.
+
+Validation run from `web/`:
+
+- `npm run lint` — passed (`eslint`).
+- `npm run typecheck` — passed (`tsc --noEmit`).
+- `npm run test` — passed (14 test files, 36 tests).
+- `npm run build` — passed (`next build`, Next.js 16.5.0 Turbopack).
